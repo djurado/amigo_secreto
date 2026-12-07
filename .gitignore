@@ -1,0 +1,15 @@
+node_modules
+dist
+.vercel
+.firebase
+.env
+.env.local
+.env*.local
+*.log
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+.DS_Store
+# Credenciales: nunca se suben
+*service-account*.json
+serviceAccount*.json
