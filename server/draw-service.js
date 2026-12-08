@@ -13,13 +13,23 @@ import { drawDone } from './emails.js';
 import { conflict, forbidden, HttpError, unprocessable } from './errors.js';
 import { db } from './firebase-admin.js';
 import { sendMail } from './mailer.js';
-import { col, ctx, currentMemberIds, loadEvent, nowIso, resultRef, runRef } from './store.js';
+import { col, ctx, currentMemberIds, eventLink, loadEvent, nowIso, pendingFamilies, resultRef, runRef } from './store.js';
 
 /** Ganchos para pruebas: simular fallos temporales al guardar. */
 export const testHooks = { failCommits: 0 };
 
 const REQUEST_ID_RE = /^[\w-]{8,64}$/;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** RF-35: no se sortea hasta que todas las familias hayan ingresado. */
+function assertAllJoined(event) {
+  const pending = pendingFamilies(event);
+  if (pending.length === 0) return;
+  throw unprocessable(
+    pending.length === 1 ? 'Falta 1 familia por ingresar a la aplicación.' : `Faltan ${pending.length} familias por ingresar a la aplicación.`,
+    pending.map((f) => `La familia ${f.name} todavía no ha ingresado.`),
+  );
+}
 
 function createRunLog(ref, entries) {
   return {
@@ -50,6 +60,7 @@ export async function runDraw({ eventId, user, requestId, appUrl }) {
   await db().runTransaction(async (tx) => {
     const event = await loadEvent(eventId, tx);
     if (event.ownerUid !== user.uid) throw forbidden('Solo el organizador puede realizar el sorteo.');
+    assertAllJoined(event); // antes de crear el registro: así no se acumulan intentos vacíos
     const lock = event.drawLock;
     if (lock && lock.requestId !== requestId && Date.now() - Date.parse(lock.startedAt) < LIMITS.drawLockMs) {
       throw conflict('Ya hay un sorteo en curso para este evento.');
@@ -112,6 +123,7 @@ async function execute({ eventId, user, requestId, drawNumber, log, appUrl }) {
     await log.add(`Validación con ${errors.length} error(es)`, 'error');
     throw unprocessable('El sorteo tiene errores que corregir.', errors);
   }
+  assertAllJoined(event); // por si cambió un responsable justo antes de sortear
   const families = event.data.families;
   const memberCount = families.reduce((n, f) => n + f.members.length, 0);
   await log.add(`Validación correcta: ${families.length} familias, ${memberCount} integrantes`);
@@ -154,7 +166,7 @@ async function execute({ eventId, user, requestId, drawNumber, log, appUrl }) {
   // Correos: si fallan, el sorteo igual queda hecho (RF-65).
   const guardians = [...new Set(families.flatMap((f) => f.guardianEmails))];
   try {
-    const sent = await sendMail({ bcc: guardians, ...drawDone({ drawNumber, eventName: event.data.name, appUrl }) });
+    const sent = await sendMail({ bcc: guardians, ...drawDone({ drawNumber, eventName: event.data.name, link: eventLink(appUrl, eventId) }) });
     await log.add(`Correos enviados: ${sent} de ${guardians.length}`);
   } catch {
     await log.add(`⚠ No se pudieron enviar los correos (0 de ${guardians.length}). El sorteo sí quedó realizado.`, 'aviso');

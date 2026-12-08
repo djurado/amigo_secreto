@@ -49,7 +49,7 @@ export default function Home({ user }) {
         <article key={e.id} className="card event-card">
           <div className="row space">
             <h2>{e.name}</h2>
-            <StatusBadge status={e.status} isOwner={e.isOwner} />
+            <StatusBadge status={e.status} isOwner={e.isOwner} pendingFamilies={e.pendingFamilies} />
           </div>
           <p className="muted">
             {e.date ? formatDate(e.date) : 'Sin fecha'}

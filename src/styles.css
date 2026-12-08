@@ -118,6 +118,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   position: sticky; bottom: 0; background: linear-gradient(transparent, var(--bg) 30%);
   padding: 1rem 0 0.5rem; z-index: 5;
 }
+.pending-list { margin: 0; padding-left: 1.25rem; }
 .share { background: #f3ece5; padding: 0.45rem 0.7rem; border-radius: 6px; word-break: break-all; }
 
 /* Sorteo en curso y registro */

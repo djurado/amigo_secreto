@@ -1,8 +1,9 @@
 // Operaciones de la API (sección 8 de ESPECIFICACIONES.md). Cada una recibe al usuario ya
 // autenticado y solo descifra y devuelve lo que su papel en el sorteo le permite ver.
+import { FieldValue } from 'firebase-admin/firestore';
 import { LIMITS } from '../shared/limits.js';
 import { nameKey, normalizeEmail, validateForSave } from '../shared/validation.js';
-import { decryptJSON, encryptJSON, KEY_VERSION } from './crypto.js';
+import { decryptJSON, emailHash, encryptJSON, KEY_VERSION } from './crypto.js';
 import { runDraw } from './draw-service.js';
 import { addedToEvent, suggestionRequest } from './emails.js';
 import { badRequest, conflict, forbidden, HttpError, notFound, unprocessable } from './errors.js';
@@ -14,6 +15,8 @@ import {
   deleteQuery,
   drawStatus,
   eventFields,
+  eventLink,
+  familyJoined,
   loadEvent,
   loadFamilyResult,
   loadWishItems,
@@ -21,6 +24,7 @@ import {
   memberIndex,
   newId,
   nowIso,
+  pendingFamilies,
   roleOf,
   suggestionRef,
   wishRef,
@@ -74,14 +78,14 @@ const assertValid = (data, ownerEmail) => {
 // ---------------------------------------------------------------- Correos
 
 /** RF-61: avisa a los correos responsables nuevos (no al organizador). */
-async function notifyAdded(data, previousEmails, ownerEmail, appUrl) {
+async function notifyAdded(eventId, data, previousEmails, ownerEmail, appUrl) {
   const before = new Set(previousEmails.map(normalizeEmail));
   const sends = [];
   for (const family of data.families) {
     for (const email of family.guardianEmails) {
       const key = normalizeEmail(email);
       if (before.has(key) || key === normalizeEmail(ownerEmail)) continue;
-      const mail = addedToEvent({ organizerName: data.ownerName, familyName: family.name, eventName: data.name, appUrl });
+      const mail = addedToEvent({ organizerName: data.ownerName, familyName: family.name, eventName: data.name, link: eventLink(appUrl, eventId) });
       sends.push(sendMail({ to: [email], ...mail }).then(() => 1, () => 0));
     }
   }
@@ -106,6 +110,7 @@ function summary(event, user) {
     status: drawStatus(event),
     drawCount: event.draw?.count ?? 0,
     drawnAt: event.draw?.drawnAt ?? null,
+    pendingFamilies: isOwner ? pendingFamilies(event).length : null,
   };
 }
 
@@ -116,6 +121,7 @@ async function ownerDetail(event) {
     version: event.version,
     ...event.data,
     status: drawStatus(event),
+    joinedFamilyIds: event.data.families.filter((f) => familyJoined(event, f)).map((f) => f.id),
     drawCount: event.draw?.count ?? 0,
     drawnAt: event.draw?.drawnAt ?? null,
     drawInProgress: Boolean(event.drawLock && Date.now() - Date.parse(event.drawLock.startedAt) < LIMITS.drawLockMs),
@@ -193,8 +199,8 @@ export async function createEvent(user, body, appUrl) {
   assertValid(data, user.email);
 
   const ref = col.events().doc();
-  await ref.set({ ownerUid: user.uid, version: 1, createdAt: nowIso(), draw: null, drawLock: null, ...eventFields(ref.id, data) });
-  const mail = await notifyAdded(data, [], user.email, appUrl);
+  await ref.set({ ownerUid: user.uid, version: 1, createdAt: nowIso(), draw: null, drawLock: null, joinedHashes: [], ...eventFields(ref.id, data) });
+  const mail = await notifyAdded(ref.id, data, [], user.email, appUrl);
   return { id: ref.id, ...mail };
 }
 
@@ -214,7 +220,10 @@ export async function updateEvent(user, eventId, body, appUrl) {
     previous = event;
     data = { ...input, ownerEmail: event.data.ownerEmail, ownerName: event.data.ownerName };
     assertValid(data, event.data.ownerEmail);
-    tx.update(col.events().doc(eventId), { ...eventFields(eventId, data), version: event.version + 1 });
+    const fields = eventFields(eventId, data);
+    // Un responsable quitado deja de contar como "ingresó" (RF-35).
+    const joinedHashes = event.joinedHashes.filter((h) => fields.guardianHashes.includes(h));
+    tx.update(col.events().doc(eventId), { ...fields, joinedHashes, version: event.version + 1 });
   });
 
   // Integrantes eliminados: se borran sus listas de deseos y fotos.
@@ -225,7 +234,7 @@ export async function updateEvent(user, eventId, body, appUrl) {
     await suggestionRef(eventId, memberId).delete();
   }
 
-  const mail = await notifyAdded(data, allGuardians(previous.data), previous.data.ownerEmail, appUrl);
+  const mail = await notifyAdded(eventId, data, allGuardians(previous.data), previous.data.ownerEmail, appUrl);
   return { ...(await getEvent(user, eventId)), ...mail };
 }
 
@@ -238,6 +247,21 @@ export async function deleteEvent(user, eventId) {
   return { deleted: true };
 }
 
+/** RF-36: reenvía la invitación a una familia que todavía no ingresó. */
+export async function resendInvitation(user, eventId, familyId, appUrl) {
+  const event = await requireOwner(eventId, user);
+  const family = event.data.families.find((f) => f.id === checkId(familyId, 'identificador de familia'));
+  if (!family) throw notFound('La familia no existe en este sorteo. Si la acabas de agregar, guarda los cambios primero.');
+  if (familyJoined(event, family)) throw conflict(`La familia ${family.name} ya ingresó; no hace falta reenviarle la invitación.`);
+  const mail = addedToEvent({ organizerName: event.data.ownerName, familyName: family.name, eventName: event.data.name, link: eventLink(appUrl, event.id) });
+  try {
+    await sendMail({ to: family.guardianEmails, ...mail });
+  } catch {
+    throw new HttpError(502, 'No se pudo enviar el correo. Intenta de nuevo en unos minutos.');
+  }
+  return { sent: family.guardianEmails.length };
+}
+
 export async function draw(user, eventId, body, appUrl) {
   checkId(eventId);
   return runDraw({ eventId, user, requestId: body?.requestId, appUrl });
@@ -245,6 +269,13 @@ export async function draw(user, eventId, body, appUrl) {
 
 export async function myFamily(user, eventId) {
   const { event, family, isOwner } = await requireGuardian(eventId, user);
+
+  // RF-35: abrir el sorteo confirma que la familia ingresó. Solo se escribe la primera vez.
+  const hash = emailHash(user.email);
+  if (!event.joinedHashes.includes(hash)) {
+    await col.events().doc(event.id).update({ joinedHashes: FieldValue.arrayUnion(hash) });
+    event.joinedHashes.push(hash);
+  }
   const index = memberIndex(event);
   const result = event.draw ? await loadFamilyResult(event.id, family.id) : null;
 
@@ -287,6 +318,7 @@ export async function myFamily(user, eventId) {
       budgetUsd: event.data.budgetUsd,
       drawCount: event.draw?.count ?? 0,
       drawnAt: event.draw?.drawnAt ?? null,
+      waitingForFamilies: pendingFamilies(event).length > 0,
     },
     isOwner,
     family: { id: family.id, name: family.name, members },
@@ -415,7 +447,7 @@ export async function requestSuggestions(user, eventId, memberId, appUrl) {
   try {
     await sendMail({
       to: target.family.guardianEmails,
-      ...suggestionRequest({ memberName: target.member.name, eventName: event.data.name, appUrl }),
+      ...suggestionRequest({ memberName: target.member.name, eventName: event.data.name, link: eventLink(appUrl, event.id) }),
     });
   } catch {
     // Si el correo no salió, se puede volver a intentar de inmediato.

@@ -1,9 +1,15 @@
 # Amigo Secreto en Familia: Especificación del proyecto
 
-> **Estado:** lista para aprobación · **Versión:** 0.7 · **Fecha:** 7 de diciembre de 2026
-> Todas las decisiones están resueltas (sección 12). Lo único pendiente es un dato de configuración: la cuenta de Gmail que enviará las notificaciones.
+> **Estado:** aprobada; v0.8 en revisión · **Versión:** 0.8 · **Fecha:** 8 de diciembre de 2026
+> Todas las decisiones están resueltas (sección 12).
 
 ### Historial de cambios
+- **v0.8:** **el sorteo espera a que todas las familias ingresen.**
+  - Primero se arma el grupo y cada familia recibe la invitación por correo.
+  - Una familia "ingresó" cuando al menos uno de sus responsables abre el sorteo con su Gmail (RF-35).
+  - El organizador ve qué familias ingresaron y puede reenviar la invitación a las pendientes (RF-36).
+  - Solo cuando todas ingresaron se habilita el sorteo, que avisa a todos por correo.
+  - Los correos llevan directo al sorteo.
 - **v0.7**
   - Se integran las respuestas a todas las decisiones pendientes.
   - **Se cifra todo** el contenido de los sorteos, no solo las asignaciones.
@@ -69,7 +75,8 @@ No hay tipos de cuenta distintos. **Todo usuario es igual**, y su papel depende 
 - Crear, editar y eliminar el sorteo, y definir su presupuesto.
 - Registrar las familias, sus integrantes y los correos de los responsables. Por eso ve **quiénes participan**, pero no **quién le regala a quién**.
 - Copiar las familias de un sorteo anterior que haya organizado.
-- Lanzar el sorteo y repetirlo.
+- Ver qué familias ya ingresaron a la aplicación y reenviar la invitación a las que faltan.
+- Lanzar el sorteo, cuando todas las familias hayan ingresado, y repetirlo.
 - Todo lo que puede hacer un responsable, en su propia familia.
 
 ### 3.2 Lo que puede hacer el responsable de familia
@@ -106,12 +113,14 @@ El presupuesto **no** forma parte del sorteo: lo escribe el organizador.
 - Cada familia tiene **al menos 1 y como máximo 2 correos responsables**, todos `@gmail.com` válidos.
 - Un mismo correo no puede ser responsable de dos familias en el mismo sorteo.
 - El correo del organizador es responsable de una de las familias.
+- **Todas las familias ingresaron** a la aplicación (RF-35). Basta con que entre **uno** de sus responsables. La familia del organizador cuenta como ingresada desde que crea el sorteo.
 
-Los responsables **no necesitan haber entrado** a la aplicación antes del sorteo.
+Mientras no se sortea, el organizador puede seguir cambiando todo: integrantes, familias y correos. Una familia nueva, o una cuyo responsable cambió, queda pendiente hasta que alguno de sus responsables actuales ingrese.
 
 ### 4.3 Repetir el sorteo
 - El organizador puede repetir el sorteo, después de confirmarlo. **No hay límite de repeticiones.**
 - Al repetirlo, todas las asignaciones anteriores se reemplazan, y los responsables reciben el correo "Se repitió el sorteo".
+- Para repetirlo también deben haber ingresado todas las familias **actuales**: si después del primer sorteo se agregó una familia o se cambió un responsable, hay que esperar a que ingrese.
 - **Transparencia:** todas las familias ven la fecha del último sorteo y cuántas veces se ha realizado ("Sorteo #2, realizado el 10 de diciembre"). Así, si el organizador repite el sorteo hasta que a su familia le toque alguien en particular, todos lo notan.
 - Si el organizador **agrega o quita integrantes después del sorteo**, el sistema muestra el aviso "Debes volver a sortear". Mientras no lo haga, las familias siguen viendo el sorteo anterior.
 - Hay cambios que **no** obligan a sortear de nuevo y tienen **efecto inmediato**:
@@ -150,13 +159,15 @@ Los responsables **no necesitan haber entrado** a la aplicación antes del sorte
 | RF-25 | En cada familia: registrar 1 o 2 correos responsables `@gmail.com`. |
 | RF-26 | Validar en vivo las reglas de la sección 4.2 y mostrar los errores en lenguaje claro. |
 | RF-27 | Guardar los cambios sin sortear. Al guardar, cada correo responsable nuevo recibe el correo "Te agregaron a un sorteo" (sección 5.6). |
-| RF-28 | Lanzar el sorteo, que se ejecuta en el servidor; el botón queda deshabilitado mientras haya errores. |
+| RF-28 | Lanzar el sorteo, que se ejecuta en el servidor. El botón queda deshabilitado mientras haya errores o falten familias por ingresar (RF-35). |
 | RF-29 | Volver a sortear, con confirmación; el contador de sorteos aumenta. |
 | RF-30 | Copiar el enlace de la aplicación para enviarlo por otros medios, como WhatsApp. |
 | RF-31 | Eliminar un sorteo, con confirmación. Se borran sus asignaciones, listas de deseos, fotos y registros. |
 | RF-32 | Al llegar a 70 integrantes, el botón "Agregar integrante" se deshabilita y aparece el mensaje "Se alcanzó el máximo de 70 integrantes por sorteo". El servidor también rechaza sorteos de más de 70. |
 | RF-33 | Mientras se hace el sorteo, se muestra un indicador con el paso en curso. **Si tarda más de 5 segundos**, aparece el **registro del proceso** y se indica si se está reintentando (sección 7.6). |
 | RF-34 | Consultar los registros de **todos** los sorteos realizados en ese evento: el último y los anteriores. |
+| RF-35 | **Ingreso de las familias:** una familia "ingresó" cuando al menos uno de sus responsables actuales abre el sorteo en la aplicación con su Gmail. Cada familia muestra *✔ Ingresó* o *⏳ Pendiente*, y el sorteo muestra "Ingresaron X de Y familias" con la lista de las que faltan y un botón "Actualizar estado". En "Mis sorteos", el organizador ve "Esperando N familias". |
+| RF-36 | **Reenviar invitación:** en cada familia pendiente hay un botón que vuelve a enviar el correo "Te agregaron a un sorteo" a sus responsables. Si la familia nunca ingresa, el organizador puede cambiar su correo responsable o quitarla. |
 
 ### 5.4 Vista de mi familia en un sorteo (todos los responsables, incluido el organizador)
 | ID | Requerimiento |
@@ -165,7 +176,7 @@ Los responsables **no necesitan haber entrado** a la aplicación antes del sorte
 | RF-41 | Ver la lista de integrantes de mi familia, y para cada uno, a quién le regala y de qué familia es. El servidor envía **solo** las de mi familia. |
 | RF-42 | Cada asignación aparece **oculta**. Hay un botón "Revelar" en cada integrante, para que un niño no vea la de su hermano, y un botón "Revelar todas". También hay un botón para volver a ocultarlas. |
 | RF-43 | **Corregir nombres:** puedo cambiar el nombre de cualquier integrante de mi familia. No puedo agregar ni quitar integrantes, ni cambiar el nombre de la familia. Se aplica la regla de nombres no repetidos. |
-| RF-44 | Si el sorteo aún no se ha realizado, se muestra "Tu familia está inscrita; el sorteo aún no se ha realizado". Aun así, puedo escribir las listas de deseos de mi familia. |
+| RF-44 | Si el sorteo aún no se ha realizado, se muestra "Tu familia ya ingresó y está confirmada", y si faltan familias, que el sorteo se hará cuando todas hayan ingresado. Mientras tanto, puedo escribir las listas de deseos de mi familia. |
 
 ### 5.5 Lista de deseos
 | ID | Requerimiento |
@@ -183,8 +194,8 @@ Los responsables **no necesitan haber entrado** a la aplicación antes del sorte
 ### 5.6 Notificaciones por correo
 | ID | Requerimiento |
 |---|---|
-| RF-60 | Se envían **tres** tipos de correo, todos con un texto fijo y un enlace a la aplicación. Ninguno contiene asignaciones. |
-| RF-61 | **"Te agregaron a un sorteo":** se envía a un correo responsable cuando se agrega a un sorteo. *"{Organizador} te agregó como responsable de la familia {familia} en el sorteo {sorteo}. Entra con tu cuenta de Gmail para ver los detalles."* |
+| RF-60 | Se envían **tres** tipos de correo, todos con un texto fijo y un enlace directo al sorteo. Ninguno contiene asignaciones. |
+| RF-61 | **"Te agregaron a un sorteo":** se envía a un correo responsable cuando se agrega a un sorteo, o cuando el organizador reenvía la invitación (RF-36). *"{Organizador} te agregó como responsable de la familia {familia} en el sorteo {sorteo}. Entra con tu cuenta de Gmail para confirmar que tu familia participa: el sorteo se hará cuando todas las familias hayan ingresado."* |
 | RF-62 | **"Ya se hizo el sorteo"** (o **"Se repitió el sorteo"**, si es el sorteo #2 o posterior): se envía a todos los responsables. *"Ya se realizó el sorteo #{n} de {sorteo}. Entra para ver a quién le regala cada integrante de tu familia."* |
 | RF-63 | **"Pedir sugerencias":** se envía a los responsables de la familia del integrante. *"Alguien que tiene como amigo secreto a {integrante} en el sorteo {sorteo} te pide que agregues ideas a su lista de deseos."* |
 | RF-64 | Los correos salen de una **cuenta de Gmail dedicada a la aplicación**, que entrega el dueño del proyecto (sección 8.2). |
@@ -213,6 +224,7 @@ Los responsables **no necesitan haber entrado** a la aplicación antes del sorte
 | **Familias, integrantes y correos responsables** | <ul><li>El organizador, todos.</li><li>Cada responsable, los de su familia.</li><li>Además, cada responsable ve el nombre y la familia de las personas a quienes regala su familia.</li></ul> | Cifrados. Los correos tienen además una "huella" que permite buscarlos (sección 7.2). |
 | **Listas de deseos y fotos** | La familia del integrante y la familia que le regala (RF-54). | Cifradas. |
 | **Registros del sorteo** | El organizador. No contienen datos secretos. | Sin cifrar: solo tienen pasos, cantidades y tiempos. |
+| **Qué familias ingresaron** | El organizador. | Solo como huellas de los correos que ingresaron (sección 7.2), sin nombres ni correos legibles. |
 | Correo, nombre y foto de la cuenta de Google de cada usuario | El administrador técnico, en la lista de usuarios de Firebase Authentication. | **No se pueden cifrar:** los guarda Firebase Authentication, que maneja Google. |
 | Llave de cifrado | Solo el servidor. | **No está en la base de datos:** es una variable de entorno secreta en Vercel, y **nunca** está en GitHub. |
 
@@ -337,8 +349,9 @@ El inicio de sesión usa **"Iniciar sesión con Google"**, basado en los estánd
 | `GET /api/sorteos/:id` | Organizador | Detalle completo para editar, sin asignaciones. |
 | `PUT /api/sorteos/:id` | Organizador | Guarda los cambios y avisa a los responsables nuevos. |
 | `DELETE /api/sorteos/:id` | Organizador | Elimina el sorteo y todo lo asociado. |
-| `POST /api/sorteos/:id/sortear` | Organizador | Valida, sortea, cifra, guarda, avisa por correo y registra el proceso. |
-| `GET /api/sorteos/:id/mi-familia` | Responsable | Datos del evento, mis integrantes y sus asignaciones. |
+| `POST /api/sorteos/:id/familias/:familia/reenviar-invitacion` | Organizador | Reenvía la invitación a una familia pendiente (RF-36). |
+| `POST /api/sorteos/:id/sortear` | Organizador | Comprueba que todas las familias ingresaron, valida, sortea, cifra, guarda, avisa por correo y registra el proceso. |
+| `GET /api/sorteos/:id/mi-familia` | Responsable | Datos del evento, mis integrantes y sus asignaciones. La primera vez, marca que la familia ingresó (RF-35). |
 | `PATCH /api/sorteos/:id/mi-familia` | Responsable | Corrige nombres de mis integrantes. |
 | `GET` y `PUT /api/sorteos/:id/deseos/:integrante` | Según RF-53 y RF-54 | Ver y editar una lista de deseos. |
 | `POST /api/sorteos/:id/deseos/:integrante/pedir-sugerencias` | Familia que le regala | Envía el correo anónimo, con el límite de 24 horas. |
@@ -381,6 +394,8 @@ ownerUid, createdAt, updatedAt,
 version,                                       // detecta ediciones simultáneas (organizador y responsables)
 drawLock: { requestId, startedAt } | null,     // un sorteo a la vez
 guardianHashes: [ ... ],                       // huellas de los correos responsables, para buscar "mis sorteos"
+joinedHashes: [ ... ],                         // huellas de los responsables que abrieron el sorteo (RF-35);
+                                               // al quitar un responsable, su huella se borra
 data 🔒: {
   name, date, place, budgetUsd, ownerEmail,
   families: [ { id, name, guardianEmails: [ correo1, correo2? ], members: [ { id, name } ] } ]
@@ -430,13 +445,14 @@ log: [ { at, level: "info" | "aviso" | "error", message } ]   // sin datos secre
 **Organizador:**
 1. Pulsa "Nuevo sorteo" y escribe nombre, fecha, lugar y presupuesto. Opcionalmente, copia las familias de un sorteo anterior. Se crea su familia con su correo.
 2. Completa las familias con su nombre, sus integrantes y 1 o 2 correos responsables. Al guardar, los responsables nuevos reciben "Te agregaron a un sorteo".
-3. Pulsa "Realizar sorteo". Todos los responsables reciben "Ya se hizo el sorteo".
-4. Como responsable de su familia, revisa las asignaciones de su propia familia.
+3. Espera a que todas las familias ingresen. Mientras tanto, puede seguir cambiando integrantes y familias, y reenviar la invitación a las pendientes.
+4. Cuando todas ingresaron, pulsa "Realizar sorteo". Todos los responsables reciben "Ya se hizo el sorteo".
+5. Como responsable de su familia, revisa las asignaciones de su propia familia.
 
 **Responsable de familia:**
-1. Recibe el correo, abre el enlace y entra con su Gmail.
-2. En "Mis sorteos" abre el sorteo.
-3. Corrige los nombres de sus integrantes si hace falta y escribe sus listas de deseos.
+1. Recibe el correo "Te agregaron", abre el enlace y entra con su Gmail. Con eso, su familia queda como ingresada.
+2. Corrige los nombres de sus integrantes si hace falta y escribe sus listas de deseos.
+3. Cuando se hace el sorteo, recibe el correo "Ya se hizo el sorteo" y vuelve a entrar.
 4. Revela, uno por uno o todas, a quién le regala cada integrante, y se lo comunica a cada uno.
 5. Consulta la lista de deseos de cada persona a quien le regala su familia. Si está vacía, pulsa "Pedir sugerencias".
 
@@ -456,8 +472,11 @@ log: [ { at, level: "info" | "aviso" | "error", message } ]   // sin datos secre
 | El organizador quita su propio correo de su familia | No se permite. |
 | Responsable entra con otro correo | No ve el sorteo; la pantalla le muestra con qué correo entró (RF-13). |
 | El mismo correo es responsable de dos familias en el mismo sorteo | No se permite. |
-| Un responsable nunca entró antes del sorteo | No importa: ve todo en cuanto entra. |
-| Se agrega, cambia o quita un correo responsable después del sorteo | Efecto inmediato, sin volver a sortear. El correo nuevo recibe "Te agregaron a un sorteo". |
+| Una familia nunca ingresa | No se puede sortear. El organizador le reenvía la invitación, cambia su correo responsable o la quita. |
+| Una familia tiene 2 responsables y solo uno ingresó | La familia cuenta como ingresada. |
+| Se cambia el responsable que ingresó | La familia vuelve a quedar pendiente hasta que ingrese alguno de sus responsables actuales. |
+| Se agrega una familia antes del sorteo | Queda pendiente hasta que ingrese. |
+| Se agrega, cambia o quita un correo responsable después del sorteo | Efecto inmediato, sin volver a sortear. El correo nuevo recibe "Te agregaron a un sorteo". Para **repetir** el sorteo, esa familia debe ingresar de nuevo. |
 | Un responsable corrige el nombre de un integrante después del sorteo | No hace falta sortear de nuevo; quien le regala ve el nombre nuevo. |
 | El organizador agrega o quita un integrante después del sorteo | Aparece "Debes volver a sortear". |
 | Se elimina un integrante que tenía lista de deseos | Su lista y sus fotos se borran al guardar. |
@@ -499,7 +518,7 @@ log: [ { at, level: "info" | "aviso" | "error", message } ]   // sin datos secre
 | 16 | Lista de deseos | Hasta 5 ideas por integrante, con texto, foto y enlace opcionales, y botón "Pedir sugerencias". |
 | 17 | Fotos | Comprimidas y cifradas, guardadas como texto en Firestore. |
 | 18 | Notificaciones | Tres correos: "Te agregaron", "Ya se hizo el sorteo" y "Pedir sugerencias". Salen de una cuenta de Gmail dedicada. |
-| 19 | Seguimiento de quién revisó | No. |
+| 19 | Seguimiento de quién revisó sus asignaciones | No. (Es distinto de saber qué familias ingresaron antes del sorteo, decisión 27.) |
 | 20 | Restricciones adicionales de sorteo | No. |
 | 21 | Reutilizar familias | Sí, de sorteos que uno organizó, sin las listas de deseos. |
 | 22 | Edición por responsables | Pueden corregir nombres de integrantes. No pueden agregarlos ni quitarlos, ni cambiar el nombre de la familia. |
@@ -507,8 +526,8 @@ log: [ { at, level: "info" | "aviso" | "error", message } ]   // sin datos secre
 | 24 | Registros del sorteo | Se conservan todos. |
 | 25 | Nombres repetidos | Prohibidos dentro de una misma familia. |
 | 26 | Tiempo máximo del sorteo | 60 segundos. |
-
-**Pendiente de configuración:** la cuenta de Gmail que enviará las notificaciones. La entrega el dueño del proyecto cuando se configure el despliegue.
+| 27 | Cuándo se puede sortear | Cuando **todas** las familias ingresaron; basta un responsable por familia. |
+| 28 | Familias que no ingresan | El organizador puede reenviarles la invitación, cambiar su correo o quitarlas. No se puede sortear sin ellas. |
 
 ## 13. Fuera del alcance (versión 1)
 
@@ -548,6 +567,7 @@ log: [ { at, level: "info" | "aviso" | "error", message } ]   // sin datos secre
 - [ ] Al repetir el sorteo, todas las familias ven las nuevas asignaciones, el contador aumenta y reciben el correo correspondiente.
 - [ ] Reintentar o pulsar dos veces no publica el sorteo dos veces, ni aumenta el contador dos veces, ni duplica correos.
 - [ ] Corregir el nombre de un integrante no obliga a sortear de nuevo y se refleja para quien le regala.
+- [ ] No se puede sortear mientras alguna familia no haya ingresado. El organizador ve cuáles faltan y puede reenviarles la invitación.
 
 **Funciones adicionales:**
 - [ ] Se pueden copiar las familias de un sorteo organizado anteriormente.

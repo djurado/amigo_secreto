@@ -79,7 +79,10 @@ export default function FamilyView({ eventId }) {
         {!assignments ? (
           <div className="card empty">
             <div className="big-emoji">⏳</div>
-            <p>Tu familia está inscrita; el sorteo aún no se ha realizado.</p>
+            <p>✔ Tu familia ya ingresó y está confirmada. El sorteo aún no se ha realizado.</p>
+            {event.waitingForFamilies && (
+              <p className="muted small">Se hará cuando todas las familias hayan ingresado a la aplicación. Te avisaremos por correo.</p>
+            )}
             <p className="muted small">Mientras tanto, puedes escribir las listas de deseos de tu familia más abajo.</p>
           </div>
         ) : (

@@ -10,6 +10,7 @@ const routes = [
   ['GET', '/sorteos/:id', (c) => h.getEvent(c.user, c.params.id)],
   ['PUT', '/sorteos/:id', (c) => h.updateEvent(c.user, c.params.id, c.body, c.appUrl)],
   ['DELETE', '/sorteos/:id', (c) => h.deleteEvent(c.user, c.params.id)],
+  ['POST', '/sorteos/:id/familias/:family/reenviar-invitacion', (c) => h.resendInvitation(c.user, c.params.id, c.params.family, c.appUrl)],
   ['POST', '/sorteos/:id/sortear', (c) => h.draw(c.user, c.params.id, c.body, c.appUrl)],
   ['GET', '/sorteos/:id/mi-familia', (c) => h.myFamily(c.user, c.params.id)],
   ['PATCH', '/sorteos/:id/mi-familia', (c) => h.renameMembers(c.user, c.params.id, c.body)],

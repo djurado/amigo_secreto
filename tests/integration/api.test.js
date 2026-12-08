@@ -111,6 +111,15 @@ describe('organizar un sorteo', () => {
     const recipients = outbox.flatMap((m) => m.to).sort();
     expect(recipients).toEqual(['Beto.Gomez@gmail.com', 'carla@gmail.com', 'dani@gmail.com']);
     expect(outbox[0].text).toContain('Navidad 2026');
+    expect(outbox[0].text).toContain(`http://localhost:5173/#/sorteo/${eventId}`);
+  });
+
+  it('al inicio solo ingresó la familia del organizador (RF-35)', async () => {
+    const detail = await users.ana.get(`/sorteos/${eventId}`);
+    expect(detail.body.joinedFamilyIds).toEqual(['fa']);
+    expect((await users.ana.get('/sorteos')).body[0]).toMatchObject({ status: 'sin_sortear', pendingFamilies: 2 });
+    // Los responsables no ven cuántas familias faltan en su lista.
+    expect((await users.beto.get('/sorteos')).body[0].pendingFamilies).toBeNull();
   });
 
   it('detecta ediciones simultáneas', async () => {
@@ -147,7 +156,42 @@ describe('sorteo', () => {
   it('antes del sorteo, la familia está inscrita sin asignaciones (RF-44)', async () => {
     const res = await users.carla.get(`/sorteos/${eventId}/mi-familia`);
     expect(res.body.assignments).toBeNull();
+    expect(res.body.event.waitingForFamilies).toBe(true);
     expect(res.body.family.members.map((m) => m.name)).toEqual(['Beto Gómez', 'Carla Gómez', 'Sofía Gómez']);
+  });
+
+  it('abrir el sorteo confirma el ingreso; basta un responsable por familia (RF-35)', async () => {
+    const detail = await users.ana.get(`/sorteos/${eventId}`);
+    expect(detail.body.joinedFamilyIds.sort()).toEqual(['fa', 'fb']);
+  });
+
+  it('no permite sortear mientras falte una familia, ni deja registro (RF-35)', async () => {
+    const res = await users.ana.post(`/sorteos/${eventId}/sortear`, { requestId: randomUUID() });
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe('Falta 1 familia por ingresar a la aplicación.');
+    expect(res.body.details).toEqual(['La familia Ruiz todavía no ha ingresado.']);
+    expect((await users.ana.get(`/sorteos/${eventId}`)).body.runs).toHaveLength(0);
+  });
+
+  it('el organizador reenvía la invitación solo a familias pendientes (RF-36)', async () => {
+    outbox.length = 0;
+    const res = await users.ana.post(`/sorteos/${eventId}/familias/fc/reenviar-invitacion`);
+    expect(res.status).toBe(200);
+    expect(outbox).toHaveLength(1);
+    expect(outbox[0].to).toEqual(['dani@gmail.com']);
+    expect(outbox[0].subject).toContain('Te agregaron');
+
+    expect((await users.ana.post(`/sorteos/${eventId}/familias/fb/reenviar-invitacion`)).status).toBe(409);
+    expect((await users.ana.post(`/sorteos/${eventId}/familias/no-existe/reenviar-invitacion`)).status).toBe(404);
+    expect((await users.beto.post(`/sorteos/${eventId}/familias/fc/reenviar-invitacion`)).status).toBe(403);
+    expect(outbox).toHaveLength(1);
+  });
+
+  it('cuando entra la última familia, se habilita el sorteo', async () => {
+    await users.dani.get(`/sorteos/${eventId}/mi-familia`);
+    const detail = await users.ana.get(`/sorteos/${eventId}`);
+    expect(detail.body.joinedFamilyIds.sort()).toEqual(['fa', 'fb', 'fc']);
+    expect((await users.ana.get('/sorteos')).body[0].pendingFamilies).toBe(0);
   });
 
   it('realiza el sorteo y avisa a todos los responsables (RF-62)', async () => {
@@ -158,6 +202,7 @@ describe('sorteo', () => {
     expect(outbox).toHaveLength(1);
     expect(outbox[0].bcc).toHaveLength(4);
     expect(outbox[0].subject).toContain('Ya se hizo el sorteo');
+    expect(outbox[0].text).toContain(`#/sorteo/${eventId}`);
 
     // Idempotencia: la misma pulsación no sortea de nuevo.
     const again = await users.ana.post(`/sorteos/${eventId}/sortear`, { requestId });
@@ -222,6 +267,21 @@ describe('sorteo', () => {
 });
 
 describe('cambios después del sorteo', () => {
+  it('si se cambia el responsable que ingresó, la familia vuelve a estar pendiente (RF-35)', async () => {
+    const withEva = (await users.ana.get(`/sorteos/${eventId}`)).body;
+    const families = withEva.families.map((f) => (f.id === 'fc' ? { ...f, guardianEmails: ['eva@gmail.com'] } : f));
+    const saved = await users.ana.put(`/sorteos/${eventId}`, { ...withEva, families });
+    expect(saved.body.joinedFamilyIds.sort()).toEqual(['fa', 'fb']);
+    expect((await users.ana.post(`/sorteos/${eventId}/sortear`, { requestId: randomUUID() })).status).toBe(422);
+
+    // Se devuelve el correo original: debe volver a ingresar, porque su ingreso anterior se borró.
+    const back = saved.body.families.map((f) => (f.id === 'fc' ? { ...f, guardianEmails: ['dani@gmail.com'] } : f));
+    const restored = await users.ana.put(`/sorteos/${eventId}`, { ...saved.body, families: back });
+    expect(restored.body.joinedFamilyIds).not.toContain('fc');
+    await users.dani.get(`/sorteos/${eventId}/mi-familia`);
+    expect((await users.ana.get(`/sorteos/${eventId}`)).body.joinedFamilyIds).toContain('fc');
+  });
+
   it('un responsable corrige nombres sin obligar a sortear de nuevo (RF-43)', async () => {
     const edges = await fullChain();
     const giverOfSofi = [...edges].find(([, r]) => r === 'm-sofi')[0];
@@ -344,6 +404,7 @@ describe('reutilizar y eliminar', () => {
     expect(copy.families.map((f) => f.name)).toEqual(['Pérez', 'Gómez', 'Ruiz']);
     expect(copy.families[0].members[0].id).not.toBe('m-ana');
     expect(copy.status).toBe('sin_sortear');
+    expect(copy.joinedFamilyIds).toEqual([copy.families[0].id]); // solo la del organizador
 
     const notMine = await users.beto.post('/sorteos', { name: 'Robo', copyFrom: eventId });
     expect(notMine.status).toBe(403);
