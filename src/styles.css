@@ -118,6 +118,18 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   position: sticky; bottom: 0; background: linear-gradient(transparent, var(--bg) 30%);
   padding: 1rem 0 0.5rem; z-index: 5;
 }
+/* Tipo de sorteo y participantes (modo individual) */
+.mode-chooser { border: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.mode-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.6rem; }
+.mode-option { flex-direction: row; align-items: flex-start; gap: 0.6rem; border: 1px solid var(--border); border-radius: 10px; padding: 0.7rem; cursor: pointer; color: var(--text); }
+.mode-option.active { border-color: var(--green); background: var(--green-soft); }
+.mode-option input { width: auto; flex: none; margin-top: 0.2rem; }
+.mode-option > span { display: flex; flex-direction: column; gap: 0.2rem; }
+.mode-chooser:disabled .mode-option { cursor: not-allowed; opacity: 0.7; }
+.participants { display: flex; flex-direction: column; gap: 0.6rem; }
+.participant { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 0.5rem; align-items: center; }
+.participant-status { flex-wrap: nowrap; justify-content: flex-end; }
+.pending-list { margin: 0; padding-left: 1.25rem; }
 .share { background: #f3ece5; padding: 0.45rem 0.7rem; border-radius: 6px; word-break: break-all; }
 
 /* Sorteo en curso y registro */
@@ -171,6 +183,8 @@ details summary { cursor: pointer; padding: 0.3rem 0; }
 
 @media (max-width: 560px) {
   .families { grid-template-columns: 1fr; }
+  .participant { grid-template-columns: 1fr; padding-bottom: 0.6rem; border-bottom: 1px solid var(--border); }
+  .participant-status { justify-content: flex-start; }
   .user-email { display: none; }
   h1 { font-size: 1.3rem; }
   .receiver { font-size: 1.6rem; }

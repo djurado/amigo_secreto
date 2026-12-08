@@ -2,7 +2,10 @@
 
 Aplicación web para organizar el intercambio de regalos de amigo secreto entre varias familias.
 
-- Cada familia entra con la cuenta de Gmail de sus responsables (1 o 2 por familia), sin contraseñas propias.
+- Hay dos tipos de sorteo:
+  - **Por familias:** cada familia entra con la cuenta de Gmail de sus responsables (1 o 2 por familia), sin contraseñas propias.
+  - **Individual:** cada participante entra con su propio Gmail y ve solo a quién le regala.
+- Primero se arma el grupo y cada familia recibe una invitación por correo. **El sorteo se habilita cuando todas las familias han ingresado.**
 - El sorteo forma **una sola cadena circular**, en la que nadie le regala a alguien de su propia familia.
 - **Todo el contenido se guarda cifrado.** Cada familia ve únicamente sus propias asignaciones; ni el organizador ve las de las demás.
 - Hay listas de deseos con fotos, un botón anónimo para "Pedir sugerencias" y avisos por correo.

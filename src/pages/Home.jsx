@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LIMITS } from '../../shared/limits.js';
+import { MODE_FAMILIES, MODE_INDIVIDUAL } from '../../shared/modes.js';
 import { api } from '../api.js';
 import { navigate } from '../router.js';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -39,7 +40,7 @@ export default function Home({ user }) {
           <div className="big-emoji">🤫</div>
           <h2>Todavía no tienes sorteos</h2>
           <p className="muted">
-            Crea uno con "Nuevo sorteo", o pídele al organizador de tu familia que te agregue con este correo:{' '}
+            Crea uno con "Nuevo sorteo", o pídele al organizador que te agregue con este correo:{' '}
             <strong>{user.email}</strong>
           </p>
         </div>
@@ -49,7 +50,7 @@ export default function Home({ user }) {
         <article key={e.id} className="card event-card">
           <div className="row space">
             <h2>{e.name}</h2>
-            <StatusBadge status={e.status} isOwner={e.isOwner} />
+            <StatusBadge status={e.status} isOwner={e.isOwner} pendingFamilies={e.pendingFamilies} mode={e.mode} />
           </div>
           <p className="muted">
             {e.date ? formatDate(e.date) : 'Sin fecha'}
@@ -57,7 +58,8 @@ export default function Home({ user }) {
           </p>
           <div className="row">
             {e.isOwner && <span className="badge role">Organizador</span>}
-            {e.familyName && <span className="badge role">Familia {e.familyName}</span>}
+            {e.familyName && <span className="badge role">{e.mode === MODE_INDIVIDUAL ? 'Participante' : `Familia ${e.familyName}`}</span>}
+            <span className="badge">{e.mode === MODE_INDIVIDUAL ? 'Individual' : 'Por familias'}</span>
             {e.budgetUsd != null && <span className="badge">Presupuesto: {formatMoney(e.budgetUsd)}</span>}
             {e.drawCount > 0 && <span className="badge">Sorteo #{e.drawCount}</span>}
           </div>
@@ -69,7 +71,7 @@ export default function Home({ user }) {
             )}
             {e.familyName && (
               <button className="primary" onClick={() => navigate(`#/sorteo/${e.id}`)}>
-                Ver mi familia
+                {e.mode === MODE_INDIVIDUAL ? 'Ver mi amigo secreto' : 'Ver mi familia'}
               </button>
             )}
           </div>
@@ -80,7 +82,8 @@ export default function Home({ user }) {
 }
 
 function NewEventForm({ ownEvents, onCancel }) {
-  const [form, setForm] = useState({ name: '', date: '', place: '', budgetUsd: '', copyFrom: '' });
+  const [form, setForm] = useState({ mode: MODE_FAMILIES, name: '', date: '', place: '', budgetUsd: '', copyFrom: '' });
+  const individual = form.mode === MODE_INDIVIDUAL;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -101,6 +104,26 @@ function NewEventForm({ ownEvents, onCancel }) {
   return (
     <form className="card stack" onSubmit={submit}>
       <h2>Nuevo sorteo</h2>
+      <fieldset className="mode-chooser">
+        <legend className="label">Tipo de sorteo</legend>
+        <div className="mode-options">
+          <label className={`mode-option ${!individual ? 'active' : ''}`}>
+            <input type="radio" name="new-mode" checked={!individual} onChange={() => setForm((f) => ({ ...f, mode: MODE_FAMILIES }))} />
+            <span>
+              <strong>👨‍👩‍👧 Por familias</strong>
+              <span className="small muted">Los padres ven a quién le regala cada integrante. Nadie le regala a su propia familia.</span>
+            </span>
+          </label>
+          <label className={`mode-option ${individual ? 'active' : ''}`}>
+            <input type="radio" name="new-mode" checked={individual} onChange={() => setForm((f) => ({ ...f, mode: MODE_INDIVIDUAL }))} />
+            <span>
+              <strong>🙋 Individual</strong>
+              <span className="small muted">Cada participante entra con su propio Gmail y ve solo a quién le regala.</span>
+            </span>
+          </label>
+        </div>
+        <p className="small muted">Puedes cambiarlo después, mientras no se haya hecho el sorteo.</p>
+      </fieldset>
       <div className="grid-2">
         <label>
           Nombre *
@@ -121,9 +144,9 @@ function NewEventForm({ ownEvents, onCancel }) {
       </div>
       {ownEvents.length > 0 && (
         <label>
-          Copiar las familias de un sorteo anterior (opcional)
+          Copiar {individual ? 'los participantes' : 'las familias'} de un sorteo anterior (opcional)
           <select value={form.copyFrom} onChange={set('copyFrom')}>
-            <option value="">— Empezar sin familias —</option>
+            <option value="">— Empezar desde cero —</option>
             {ownEvents.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.name}
@@ -133,7 +156,9 @@ function NewEventForm({ ownEvents, onCancel }) {
         </label>
       )}
       <p className="small muted">
-        Se crea tu familia con tu correo como responsable. Luego agregas las demás familias.
+        {individual
+          ? 'Quedas como primer participante, con tu correo. Luego agregas a los demás con su nombre y su Gmail.'
+          : 'Se crea tu familia con tu correo como responsable. Luego agregas las demás familias.'}
       </p>
       {error && <p className="error">{error}</p>}
       <div className="row actions">

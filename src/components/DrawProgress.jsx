@@ -55,7 +55,7 @@ export default function DrawProgress({ eventId, requestId, result, error, onClos
       {result && (
         <>
           <h2>🎉 Sorteo #{result.drawNumber} realizado</h2>
-          <p>Todas las familias recibieron un correo y ya pueden ver a quién le regalan sus integrantes.</p>
+          <p>Todos recibieron un correo y ya pueden ver a quién le regalan.</p>
         </>
       )}
 

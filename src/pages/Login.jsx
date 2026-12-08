@@ -23,8 +23,8 @@ export default function Login({ error: externalError }) {
         <div className="big-emoji">🎄🎁</div>
         <h1>Amigo Secreto en familia</h1>
         <p className="muted">
-          Organiza el intercambio de regalos entre familias. Cada familia ve, en privado, a quién le regalan sus
-          integrantes.
+          Organiza el intercambio de regalos entre familias o entre personas. Cada uno ve, en privado, solo a quién le
+          regala.
         </p>
         <button className="primary google" onClick={login}>
           <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">

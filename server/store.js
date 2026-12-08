@@ -20,6 +20,9 @@ export const ctx = {
 };
 
 export const newId = () => randomUUID();
+
+/** Enlace directo a un sorteo, para los correos. */
+export const eventLink = (appUrl, eventId) => `${appUrl}/#/sorteo/${eventId}`;
 export const nowIso = () => new Date().toISOString();
 
 export const resultRef = (eventId, familyId) => col.results().doc(`${eventId}_${familyId}`);
@@ -39,6 +42,7 @@ export function hydrateEvent(snap) {
     data: decryptJSON(doc.data, ctx.event(snap.id)),
     draw: doc.draw ?? null,
     drawLock: doc.drawLock ?? null,
+    joinedHashes: doc.joinedHashes ?? [],
   };
 }
 
@@ -83,6 +87,18 @@ export function memberIndex(event) {
   }
   return index;
 }
+
+/**
+ * RF-35: una familia "ingresó" cuando al menos uno de sus responsables actuales abrió el sorteo.
+ * La familia del organizador cuenta como ingresada desde que crea el sorteo.
+ */
+export function familyJoined(event, family) {
+  const joined = new Set(event.joinedHashes);
+  const owner = normalizeEmail(event.data.ownerEmail);
+  return family.guardianEmails.some((e) => normalizeEmail(e) === owner || joined.has(emailHash(normalizeEmail(e))));
+}
+
+export const pendingFamilies = (event) => event.data.families.filter((f) => !familyJoined(event, f));
 
 export const currentMemberIds = (event) => event.data.families.flatMap((f) => f.members.map((m) => m.id)).sort();
 

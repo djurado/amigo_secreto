@@ -7,19 +7,31 @@
 //   transacción, así que nunca quedan resultados a medias.
 import { drawChain } from '../shared/draw.js';
 import { LIMITS } from '../shared/limits.js';
+import { isIndividual, termsOf } from '../shared/modes.js';
 import { validateForDraw } from '../shared/validation.js';
 import { encryptJSON, KEY_VERSION } from './crypto.js';
 import { drawDone } from './emails.js';
 import { conflict, forbidden, HttpError, unprocessable } from './errors.js';
 import { db } from './firebase-admin.js';
 import { sendMail } from './mailer.js';
-import { col, ctx, currentMemberIds, loadEvent, nowIso, resultRef, runRef } from './store.js';
+import { col, ctx, currentMemberIds, eventLink, loadEvent, nowIso, pendingFamilies, resultRef, runRef } from './store.js';
 
 /** Ganchos para pruebas: simular fallos temporales al guardar. */
 export const testHooks = { failCommits: 0 };
 
 const REQUEST_ID_RE = /^[\w-]{8,64}$/;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** RF-35: no se sortea hasta que todas las familias hayan ingresado. */
+function assertAllJoined(event) {
+  const pending = pendingFamilies(event);
+  if (pending.length === 0) return;
+  const t = termsOf(event.data);
+  throw unprocessable(
+    pending.length === 1 ? `Falta 1 ${t.one} por ingresar a la aplicación.` : `Faltan ${pending.length} ${t.many} por ingresar a la aplicación.`,
+    pending.map((f) => (isIndividual(event.data) ? `${f.name} todavía no ha ingresado.` : `La familia ${f.name} todavía no ha ingresado.`)),
+  );
+}
 
 function createRunLog(ref, entries) {
   return {
@@ -50,6 +62,7 @@ export async function runDraw({ eventId, user, requestId, appUrl }) {
   await db().runTransaction(async (tx) => {
     const event = await loadEvent(eventId, tx);
     if (event.ownerUid !== user.uid) throw forbidden('Solo el organizador puede realizar el sorteo.');
+    assertAllJoined(event); // antes de crear el registro: así no se acumulan intentos vacíos
     const lock = event.drawLock;
     if (lock && lock.requestId !== requestId && Date.now() - Date.parse(lock.startedAt) < LIMITS.drawLockMs) {
       throw conflict('Ya hay un sorteo en curso para este evento.');
@@ -112,9 +125,14 @@ async function execute({ eventId, user, requestId, drawNumber, log, appUrl }) {
     await log.add(`Validación con ${errors.length} error(es)`, 'error');
     throw unprocessable('El sorteo tiene errores que corregir.', errors);
   }
+  assertAllJoined(event); // por si cambió un responsable justo antes de sortear
   const families = event.data.families;
   const memberCount = families.reduce((n, f) => n + f.members.length, 0);
-  await log.add(`Validación correcta: ${families.length} familias, ${memberCount} integrantes`);
+  await log.add(
+    isIndividual(event.data)
+      ? `Validación correcta: ${memberCount} participantes`
+      : `Validación correcta: ${families.length} familias, ${memberCount} integrantes`,
+  );
 
   await log.add('Calculando la cadena…');
   const participants = families.flatMap((f) => f.members.map((m) => ({ memberId: m.id, familyId: f.id })));
@@ -132,7 +150,7 @@ async function execute({ eventId, user, requestId, drawNumber, log, appUrl }) {
     });
   });
   const encrypted = [...byFamily].map(([familyId, assignments]) => [familyId, encryptJSON(assignments, ctx.result(eventId, familyId))]);
-  await log.add(`Cifrando resultados: familia ${encrypted.length} de ${encrypted.length}`);
+  await log.add(`Cifrando resultados: ${encrypted.length} de ${encrypted.length} ${termsOf(event.data).many}`);
 
   await log.add('Guardando resultados…');
   const drawnAt = nowIso();
@@ -154,7 +172,7 @@ async function execute({ eventId, user, requestId, drawNumber, log, appUrl }) {
   // Correos: si fallan, el sorteo igual queda hecho (RF-65).
   const guardians = [...new Set(families.flatMap((f) => f.guardianEmails))];
   try {
-    const sent = await sendMail({ bcc: guardians, ...drawDone({ drawNumber, eventName: event.data.name, appUrl }) });
+    const sent = await sendMail({ bcc: guardians, ...drawDone({ drawNumber, eventName: event.data.name, individual: isIndividual(event.data), link: eventLink(appUrl, eventId) }) });
     await log.add(`Correos enviados: ${sent} de ${guardians.length}`);
   } catch {
     await log.add(`⚠ No se pudieron enviar los correos (0 de ${guardians.length}). El sorteo sí quedó realizado.`, 'aviso');
