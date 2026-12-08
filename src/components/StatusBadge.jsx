@@ -1,7 +1,10 @@
-export default function StatusBadge({ status, isOwner, pendingFamilies = 0 }) {
+import { TERMS } from '../../shared/modes.js';
+
+export default function StatusBadge({ status, isOwner, pendingFamilies = 0, mode }) {
   if (status === 'sin_sortear') {
     if (isOwner && pendingFamilies > 0) {
-      return <span className="badge warn">Esperando {pendingFamilies === 1 ? '1 familia' : `${pendingFamilies} familias`}</span>;
+      const t = TERMS[mode] ?? TERMS.familias;
+      return <span className="badge warn">Esperando {pendingFamilies === 1 ? `1 ${t.one}` : `${pendingFamilies} ${t.many}`}</span>;
     }
     return <span className="badge">Sin sortear</span>;
   }

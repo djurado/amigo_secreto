@@ -1,5 +1,6 @@
 // Validaciones de la sección 4.2 de ESPECIFICACIONES.md, compartidas por el navegador y el servidor.
 import { LIMITS } from './limits.js';
+import { isIndividual, minGroups } from './modes.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -34,10 +35,9 @@ export const nameKey = (name) =>
 export const countMembers = (families) => families.reduce((n, f) => n + f.members.length, 0);
 
 const familyLabel = (family, i) => family.name?.trim() || `Familia #${i + 1}`;
+const participantLabel = (p, i) => p.members?.[0]?.name?.trim() || `Participante #${i + 1}`;
 
-/** Errores que impiden GUARDAR el sorteo. */
-export function validateForSave(data, ownerEmail) {
-  const errors = [];
+function validateEventBasics(data, errors) {
   const name = data.name?.trim() ?? '';
   if (!name) errors.push('El sorteo necesita un nombre.');
   else if (name.length > LIMITS.eventNameMax) errors.push(`El nombre del sorteo admite hasta ${LIMITS.eventNameMax} caracteres.`);
@@ -46,12 +46,26 @@ export function validateForSave(data, ownerEmail) {
   if (data.budgetUsd != null && (!Number.isFinite(data.budgetUsd) || data.budgetUsd < 0 || data.budgetUsd > LIMITS.budgetMax)) {
     errors.push(`El presupuesto debe ser un monto entre 0 y ${LIMITS.budgetMax.toLocaleString('es')} dólares.`);
   }
+}
 
+/** Revisa un correo; devuelve su forma normalizada si es un Gmail válido. */
+function checkEmail(raw, label, errors) {
+  if (!isValidEmail(raw)) {
+    errors.push(`${label}: el correo "${raw}" no es válido.`);
+    return null;
+  }
+  if (!isGmail(raw)) {
+    errors.push(`${label}: el correo ${raw.trim()} no es de Gmail. Solo se aceptan cuentas @gmail.com.`);
+    return null;
+  }
+  return normalizeEmail(raw);
+}
+
+function validateFamilies(data, owner, errors) {
   const total = countMembers(data.families);
   if (total > LIMITS.maxMembers) errors.push(`Hay ${total} integrantes; el máximo es ${LIMITS.maxMembers} por sorteo.`);
 
   const guardianFamily = new Map();
-  const owner = ownerEmail ? normalizeEmail(ownerEmail) : null;
   let ownerFound = false;
 
   data.families.forEach((family, i) => {
@@ -64,24 +78,19 @@ export function validateForSave(data, ownerEmail) {
       errors.push(`${label}: puede tener como máximo ${LIMITS.maxGuardians} correos responsables.`);
     }
     for (const raw of family.guardianEmails) {
-      if (!isValidEmail(raw)) {
-        errors.push(`${label}: el correo "${raw}" no es válido.`);
-      } else if (!isGmail(raw)) {
-        errors.push(`${label}: el correo ${raw.trim()} no es de Gmail. Solo se aceptan cuentas @gmail.com.`);
+      const key = checkEmail(raw, label, errors);
+      if (!key) continue;
+      if (guardianFamily.has(key)) {
+        const other = guardianFamily.get(key);
+        errors.push(
+          other === label
+            ? `${label}: el correo ${raw.trim()} está repetido.`
+            : `El correo ${raw.trim()} es responsable de dos familias (${other} y ${label}).`,
+        );
       } else {
-        const key = normalizeEmail(raw);
-        if (guardianFamily.has(key)) {
-          const other = guardianFamily.get(key);
-          errors.push(
-            other === label
-              ? `${label}: el correo ${raw.trim()} está repetido.`
-              : `El correo ${raw.trim()} es responsable de dos familias (${other} y ${label}).`,
-          );
-        } else {
-          guardianFamily.set(key, label);
-        }
-        if (key === owner) ownerFound = true;
+        guardianFamily.set(key, label);
       }
+      if (key === owner) ownerFound = true;
     }
 
     const seenNames = new Set();
@@ -101,12 +110,64 @@ export function validateForSave(data, ownerEmail) {
   });
 
   if (owner && !ownerFound) errors.push('Tu correo debe ser responsable de una de las familias, porque eres el organizador.');
+}
+
+/** Modo individual (sección 4.4): cada participante tiene un nombre y un Gmail propio, sin repetir. */
+function validateParticipants(data, owner, errors) {
+  const total = data.families.length;
+  if (total > LIMITS.maxMembers) errors.push(`Hay ${total} participantes; el máximo es ${LIMITS.maxMembers} por sorteo.`);
+
+  const byEmail = new Map();
+  const byName = new Set();
+  let ownerFound = false;
+
+  data.families.forEach((p, i) => {
+    const label = participantLabel(p, i);
+    if (p.members.length !== 1) errors.push(`${label}: cada participante es una sola persona.`);
+    const name = p.members[0]?.name?.trim() ?? '';
+    if (!name) errors.push(`El participante #${i + 1} no tiene nombre.`);
+    else {
+      if (name.length > LIMITS.memberNameMax) errors.push(`${label}: el nombre admite hasta ${LIMITS.memberNameMax} caracteres.`);
+      const key = nameKey(name);
+      if (byName.has(key)) errors.push(`Hay dos participantes llamados "${name}".`);
+      byName.add(key);
+    }
+
+    if (p.guardianEmails.length > 1) errors.push(`${label}: cada participante tiene un solo correo.`);
+    for (const raw of p.guardianEmails) {
+      const key = checkEmail(raw, label, errors);
+      if (!key) continue;
+      if (byEmail.has(key)) errors.push(`El correo ${raw.trim()} está en dos participantes (${byEmail.get(key)} y ${label}).`);
+      else byEmail.set(key, label);
+      if (key === owner) ownerFound = true;
+    }
+  });
+
+  if (owner && !ownerFound) errors.push('Tu correo debe ser el de uno de los participantes, porque eres el organizador.');
+}
+
+/** Errores que impiden GUARDAR el sorteo. */
+export function validateForSave(data, ownerEmail) {
+  const errors = [];
+  validateEventBasics(data, errors);
+  const owner = ownerEmail ? normalizeEmail(ownerEmail) : null;
+  if (isIndividual(data)) validateParticipants(data, owner, errors);
+  else validateFamilies(data, owner, errors);
   return [...new Set(errors)];
 }
 
 /** Errores que impiden SORTEAR: los de guardar más las condiciones de la sección 4.2. */
 export function validateForDraw(data, ownerEmail) {
   const errors = validateForSave(data, ownerEmail);
+
+  if (isIndividual(data)) {
+    data.families.forEach((p, i) => {
+      if (p.guardianEmails.length === 0) errors.push(`${participantLabel(p, i)} no tiene correo.`);
+    });
+    if (data.families.length < minGroups(data)) errors.push(`Se necesitan al menos ${minGroups(data)} participantes.`);
+    return [...new Set(errors)];
+  }
+
   data.families.forEach((family, i) => {
     const label = familyLabel(family, i);
     if (family.members.length === 0) errors.push(`${label} no tiene integrantes.`);

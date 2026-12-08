@@ -1,9 +1,13 @@
 # Amigo Secreto en Familia: Especificación del proyecto
 
-> **Estado:** aprobada; v0.8 en revisión · **Versión:** 0.8 · **Fecha:** 8 de diciembre de 2026
+> **Estado:** aprobada; v0.9 en revisión · **Versión:** 0.9 · **Fecha:** 8 de diciembre de 2026
 > Todas las decisiones están resueltas (sección 12).
 
 ### Historial de cambios
+- **v0.9:** **dos tipos de sorteo: por familias o individual** (sección 4.4).
+  - En el modo individual no hay familias, sino **participantes**.
+  - Cada participante tiene su propio Gmail, que es obligatorio para sortear, y ve solo a quién le regala él.
+  - El tipo se elige al crear el sorteo y se puede cambiar mientras no se haya sorteado (RF-37, RF-38).
 - **v0.8:** **el sorteo espera a que todas las familias ingresen.**
   - Primero se arma el grupo y cada familia recibe la invitación por correo.
   - Una familia "ingresó" cuando al menos uno de sus responsables abre el sorteo con su Gmail (RF-35).
@@ -34,7 +38,7 @@
 
 ## 1. Objetivo
 
-Una aplicación web para organizar el intercambio de regalos de **amigo secreto entre varias familias**.
+Una aplicación web para organizar el intercambio de regalos de **amigo secreto entre varias familias**, o **entre personas** en el modo individual (sección 4.4).
 
 - El organizador registra las familias, sus integrantes, los correos de los responsables de cada familia y el presupuesto.
 - El sistema hace el sorteo automáticamente.
@@ -58,7 +62,9 @@ Una aplicación web para organizar el intercambio de regalos de **amigo secreto 
 | **Familia** | Un grupo de personas. Ningún integrante puede regalarle a alguien de su propia familia. |
 | **Integrante** | Una persona que participa en el intercambio: da y recibe un regalo. Solo necesita un nombre; no necesita correo. |
 | **Responsable** | Una persona, normalmente el papá o la mamá, que inicia sesión con su Gmail y gestiona lo de toda su familia. Cada familia tiene 1 o 2 responsables. |
-| **Organizador** | Quien crea un sorteo. Siempre es también responsable de su propia familia en ese sorteo. |
+| **Organizador** | Quien crea un sorteo. Siempre es también responsable de su propia familia en ese sorteo, o participante en el modo individual. |
+| **Tipo de sorteo** | **Por familias** o **individual** (sección 4.4). |
+| **Participante** | En el modo individual, una persona con su propio Gmail. Da y recibe un regalo, y ve solo su propia asignación. No pertenece a ninguna familia. |
 | **Presupuesto** | El monto sugerido para cada regalo, en dólares. Lo escribe el organizador. |
 | **Lista de deseos** | Ideas de regalo para un integrante. Cada idea tiene un texto, y opcionalmente una foto y un enlace. |
 | **Llave de cifrado** | Una llave secreta que **solo conoce el servidor**. Con ella se cifra y descifra todo. Los usuarios no la ven ni la necesitan. |
@@ -88,6 +94,12 @@ No hay tipos de cuenta distintos. **Todo usuario es igual**, y su papel depende 
 
 ### 3.3 Integrante sin cuenta (por ejemplo, un niño)
 - No inicia sesión. Su responsable le comunica a quién le regala y escribe su lista de deseos.
+
+### 3.4 Participante (modo individual)
+- Entra con su propio Gmail y ve **solo a quién le regala él**, con la lista de deseos de esa persona.
+- Corrige su propio nombre y escribe su propia lista de deseos.
+- El organizador es uno de los participantes.
+- En el modo individual no hay integrantes sin cuenta: quien no tenga Gmail debe participar en un sorteo por familias.
 
 ## 4. Reglas del sorteo (núcleo del sistema)
 
@@ -129,6 +141,27 @@ Mientras no se sortea, el organizador puede seguir cambiando todo: integrantes, 
   - los correos responsables;
   - **corregir el nombre de un integrante**. Quien le regala ve el nombre nuevo automáticamente, porque las asignaciones guardan referencias a las personas, no sus nombres.
 
+### 4.4 Tipos de sorteo: por familias o individual
+
+| | **Por familias** | **Individual** |
+|---|---|---|
+| Quién participa | Familias, con integrantes. | Participantes, cada uno por su cuenta. |
+| Correo | 1 o 2 responsables por familia; los integrantes no necesitan correo. | **Exactamente un Gmail por participante, obligatorio para sortear.** No puede haber dos participantes con el mismo correo. |
+| Nombres | No se repiten dentro de una familia. | No se repiten en todo el sorteo. |
+| Regla R3 | Nadie le regala a alguien de su familia. | No aplica: cualquiera le puede regalar a cualquiera, salvo a sí mismo (R2). |
+| Quién ve cada asignación | Los responsables de la familia del que regala. | Solo el participante que regala. |
+| Mínimo para sortear | 2 familias. | **3 participantes.** Con 2, cada uno sabría quién le regala. |
+| "Ingresó" (RF-35) | Uno de los responsables abrió el sorteo. | El participante abrió el sorteo. |
+
+Todo lo demás es igual en los dos tipos: una sola cadena circular (R4), cifrado, listas de deseos, "Pedir sugerencias", correos, ingreso antes del sorteo, repeticiones y límite de 70 personas.
+
+**Cambiar el tipo** (RF-38) solo es posible antes del primer sorteo:
+- **De familias a individual:** cada integrante pasa a ser un participante y conserva su lista de deseos.
+  - Recibe correo automáticamente el integrante único de una familia, que toma el correo de su responsable, y el organizador.
+  - El organizador completa los correos que falten.
+  - Si dos integrantes de familias distintas se llaman igual, se les agrega el nombre de su familia.
+- **De individual a familias:** cada participante pasa a ser una familia de una persona, con su correo como responsable. Luego el organizador puede renombrar las familias y agregarles integrantes.
+
 ## 5. Requerimientos funcionales
 
 ### 5.1 Autenticación
@@ -151,8 +184,8 @@ Mientras no se sortea, el organizador puede seguir cambiando todo: integrantes, 
 ### 5.3 Gestión de un sorteo (solo el organizador)
 | ID | Requerimiento |
 |---|---|
-| RF-20 | Crear un sorteo con nombre (obligatorio), fecha, lugar y presupuesto (opcionales). Su familia se crea automáticamente con su correo como responsable. |
-| RF-21 | **Copiar familias de un sorteo anterior:** al crear un sorteo, se pueden copiar las familias, los integrantes y los correos responsables de otro sorteo **que yo haya organizado**. No se copian las listas de deseos ni las asignaciones. Después se puede editar todo. |
+| RF-20 | Crear un sorteo con nombre (obligatorio), tipo (RF-37), fecha, lugar y presupuesto (opcionales). Su familia se crea automáticamente con su correo como responsable; en el modo individual, queda como primer participante. |
+| RF-21 | **Copiar familias de un sorteo anterior:** al crear un sorteo, se pueden copiar las familias, los integrantes y los correos responsables, o los participantes, de otro sorteo **que yo haya organizado**. No se copian las listas de deseos ni las asignaciones. Si el sorteo copiado es de otro tipo, se convierte como indica RF-38. Después se puede editar todo. |
 | RF-22 | **Presupuesto:** un monto en dólares, opcional, que el organizador escribe y puede cambiar cuando quiera. Todas las familias lo ven. |
 | RF-23 | Agregar, renombrar y eliminar familias. |
 | RF-24 | En cada familia: agregar, editar y quitar integrantes (solo el nombre). |
@@ -168,8 +201,13 @@ Mientras no se sortea, el organizador puede seguir cambiando todo: integrantes, 
 | RF-34 | Consultar los registros de **todos** los sorteos realizados en ese evento: el último y los anteriores. |
 | RF-35 | **Ingreso de las familias:** una familia "ingresó" cuando al menos uno de sus responsables actuales abre el sorteo en la aplicación con su Gmail. Cada familia muestra *✔ Ingresó* o *⏳ Pendiente*, y el sorteo muestra "Ingresaron X de Y familias" con la lista de las que faltan y un botón "Actualizar estado". En "Mis sorteos", el organizador ve "Esperando N familias". |
 | RF-36 | **Reenviar invitación:** en cada familia pendiente hay un botón que vuelve a enviar el correo "Te agregaron a un sorteo" a sus responsables. Si la familia nunca ingresa, el organizador puede cambiar su correo responsable o quitarla. |
+| RF-37 | **Tipo de sorteo:** al crear el sorteo se elige "Por familias" o "Individual" (sección 4.4). En el modo individual, la pantalla de administración muestra una lista de **participantes**, cada uno con su nombre, su Gmail y su estado (RF-35), en vez de familias. En todas las pantallas y correos se habla de "participantes" en lugar de "familias". |
+| RF-38 | **Cambiar el tipo de sorteo** mientras no se haya hecho el primer sorteo, con confirmación y la conversión de la sección 4.4. Después del primer sorteo, el tipo queda fijo. |
 
 ### 5.4 Vista de mi familia en un sorteo (todos los responsables, incluido el organizador)
+
+En el modo individual, esta vista es la del participante: "¿A quién le regalas?", con una sola asignación (la suya), "Corregir mi nombre" y "Mi lista de deseos".
+
 | ID | Requerimiento |
 |---|---|
 | RF-40 | Ver el nombre del evento, la fecha, el lugar, el presupuesto, el nombre de mi familia y el número y la fecha del sorteo. |
@@ -196,8 +234,9 @@ Mientras no se sortea, el organizador puede seguir cambiando todo: integrantes, 
 |---|---|
 | RF-60 | Se envían **tres** tipos de correo, todos con un texto fijo y un enlace directo al sorteo. Ninguno contiene asignaciones. |
 | RF-61 | **"Te agregaron a un sorteo":** se envía a un correo responsable cuando se agrega a un sorteo, o cuando el organizador reenvía la invitación (RF-36). *"{Organizador} te agregó como responsable de la familia {familia} en el sorteo {sorteo}. Entra con tu cuenta de Gmail para confirmar que tu familia participa: el sorteo se hará cuando todas las familias hayan ingresado."* |
+| RF-61b | En el modo individual: *"{Organizador} te agregó como participante en el sorteo {sorteo}. Entra con tu cuenta de Gmail para confirmar que participas: el sorteo se hará cuando todos los participantes hayan ingresado."* |
 | RF-62 | **"Ya se hizo el sorteo"** (o **"Se repitió el sorteo"**, si es el sorteo #2 o posterior): se envía a todos los responsables. *"Ya se realizó el sorteo #{n} de {sorteo}. Entra para ver a quién le regala cada integrante de tu familia."* |
-| RF-63 | **"Pedir sugerencias":** se envía a los responsables de la familia del integrante. *"Alguien que tiene como amigo secreto a {integrante} en el sorteo {sorteo} te pide que agregues ideas a su lista de deseos."* |
+| RF-63 | **"Pedir sugerencias":** se envía a los responsables de la familia del integrante. *"Alguien que tiene como amigo secreto a {integrante} en el sorteo {sorteo} te pide que agregues ideas a su lista de deseos."* En el modo individual se envía al propio participante: *"Alguien que te tiene como amigo secreto en el sorteo {sorteo} te pide que agregues ideas a tu lista de deseos."* |
 | RF-64 | Los correos salen de una **cuenta de Gmail dedicada a la aplicación**, que entrega el dueño del proyecto (sección 8.2). |
 | RF-65 | Si un correo no se puede enviar, la operación principal se completa igual: el sorteo o el guardado no fallan por eso. El error queda en el registro. |
 
@@ -397,8 +436,11 @@ guardianHashes: [ ... ],                       // huellas de los correos respons
 joinedHashes: [ ... ],                         // huellas de los responsables que abrieron el sorteo (RF-35);
                                                // al quitar un responsable, su huella se borra
 data 🔒: {
+  mode: "familias" | "individual",              // sin valor = "familias" (sorteos anteriores a v0.9)
   name, date, place, budgetUsd, ownerEmail,
   families: [ { id, name, guardianEmails: [ correo1, correo2? ], members: [ { id, name } ] } ]
+  // En el modo individual, cada elemento es un participante: un solo integrante, un solo correo
+  // y name = nombre del participante. Así el sorteo, el cifrado y los permisos son los mismos.
 },
 draw: { count, drawnAt, memberIds: [ ... ] } | null
 // draw.memberIds sirve para detectar "Volver a sortear" (integrantes agregados o quitados).
@@ -476,6 +518,11 @@ log: [ { at, level: "info" | "aviso" | "error", message } ]   // sin datos secre
 | Una familia tiene 2 responsables y solo uno ingresó | La familia cuenta como ingresada. |
 | Se cambia el responsable que ingresó | La familia vuelve a quedar pendiente hasta que ingrese alguno de sus responsables actuales. |
 | Se agrega una familia antes del sorteo | Queda pendiente hasta que ingrese. |
+| Sorteo individual con un participante sin correo | Se puede guardar, pero no sortear: el sistema indica quién no tiene correo. |
+| Sorteo individual con 2 participantes | No se puede sortear: se necesitan al menos 3. |
+| Dos participantes con el mismo correo o el mismo nombre | No se permite. |
+| Se intenta cambiar el tipo de sorteo después de sortear | No se permite (RF-38). |
+| Alguien sin Gmail quiere participar en un sorteo individual | No puede: el organizador debe usar el modo por familias. |
 | Se agrega, cambia o quita un correo responsable después del sorteo | Efecto inmediato, sin volver a sortear. El correo nuevo recibe "Te agregaron a un sorteo". Para **repetir** el sorteo, esa familia debe ingresar de nuevo. |
 | Un responsable corrige el nombre de un integrante después del sorteo | No hace falta sortear de nuevo; quien le regala ve el nombre nuevo. |
 | El organizador agrega o quita un integrante después del sorteo | Aparece "Debes volver a sortear". |
@@ -528,6 +575,10 @@ log: [ { at, level: "info" | "aviso" | "error", message } ]   // sin datos secre
 | 26 | Tiempo máximo del sorteo | 60 segundos. |
 | 27 | Cuándo se puede sortear | Cuando **todas** las familias ingresaron; basta un responsable por familia. |
 | 28 | Familias que no ingresan | El organizador puede reenviarles la invitación, cambiar su correo o quitarlas. No se puede sortear sin ellas. |
+| 29 | Tipos de sorteo | Por familias o individual, elegido al crear. En el individual, cada participante tiene su propio Gmail y no hay familias. |
+| 30 | Organizador en el modo individual | Siempre es uno de los participantes. |
+| 31 | Cambiar el tipo | Permitido antes del primer sorteo, con conversión automática. |
+| 32 | Mínimo en el modo individual | 3 participantes. |
 
 ## 13. Fuera del alcance (versión 1)
 
@@ -568,6 +619,8 @@ log: [ { at, level: "info" | "aviso" | "error", message } ]   // sin datos secre
 - [ ] Reintentar o pulsar dos veces no publica el sorteo dos veces, ni aumenta el contador dos veces, ni duplica correos.
 - [ ] Corregir el nombre de un integrante no obliga a sortear de nuevo y se refleja para quien le regala.
 - [ ] No se puede sortear mientras alguna familia no haya ingresado. El organizador ve cuáles faltan y puede reenviarles la invitación.
+- [ ] En un sorteo individual, cada participante tiene su propio Gmail, ve solo a quién le regala él y nadie se regala a sí mismo. No se puede sortear si a alguien le falta el correo.
+- [ ] El tipo de sorteo se puede cambiar antes del primer sorteo, sin perder las listas de deseos, y no después.
 
 **Funciones adicionales:**
 - [ ] Se pueden copiar las familias de un sorteo organizado anteriormente.

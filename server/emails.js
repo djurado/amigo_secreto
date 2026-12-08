@@ -16,26 +16,32 @@ function render(subject, paragraph, link) {
 }
 
 /** RF-61 */
-export const addedToEvent = ({ organizerName, familyName, eventName, link }) =>
+export const addedToEvent = ({ organizerName, familyName, eventName, individual = false, link }) =>
   render(
     `Te agregaron al sorteo "${eventName}"`,
-    `${organizerName} te agregó como responsable de la familia ${familyName} en el sorteo "${eventName}". ` +
-      'Entra con tu cuenta de Gmail para confirmar que tu familia participa: el sorteo se hará cuando todas las familias hayan ingresado.',
+    individual
+      ? `${organizerName} te agregó como participante en el sorteo "${eventName}". ` +
+          'Entra con tu cuenta de Gmail para confirmar que participas: el sorteo se hará cuando todos los participantes hayan ingresado.'
+      : `${organizerName} te agregó como responsable de la familia ${familyName} en el sorteo "${eventName}". ` +
+          'Entra con tu cuenta de Gmail para confirmar que tu familia participa: el sorteo se hará cuando todas las familias hayan ingresado.',
     link,
   );
 
 /** RF-62 */
-export const drawDone = ({ drawNumber, eventName, link }) =>
+export const drawDone = ({ drawNumber, eventName, individual = false, link }) =>
   render(
     drawNumber > 1 ? `Se repitió el sorteo de "${eventName}"` : `Ya se hizo el sorteo de "${eventName}"`,
-    `Ya se realizó el sorteo #${drawNumber} de "${eventName}". Entra para ver a quién le regala cada integrante de tu familia.`,
+    `Ya se realizó el sorteo #${drawNumber} de "${eventName}". ` +
+      (individual ? 'Entra para ver a quién le regalas.' : 'Entra para ver a quién le regala cada integrante de tu familia.'),
     link,
   );
 
 /** RF-63: anónimo, no dice quién lo pidió. */
-export const suggestionRequest = ({ memberName, eventName, link }) =>
+export const suggestionRequest = ({ memberName, eventName, individual = false, link }) =>
   render(
-    `Piden ideas para la lista de deseos de ${memberName}`,
-    `Alguien que tiene como amigo secreto a ${memberName} en el sorteo "${eventName}" te pide que agregues ideas a su lista de deseos.`,
+    individual ? 'Piden ideas para tu lista de deseos' : `Piden ideas para la lista de deseos de ${memberName}`,
+    individual
+      ? `Alguien que te tiene como amigo secreto en el sorteo "${eventName}" te pide que agregues ideas a tu lista de deseos.`
+      : `Alguien que tiene como amigo secreto a ${memberName} en el sorteo "${eventName}" te pide que agregues ideas a su lista de deseos.`,
     link,
   );

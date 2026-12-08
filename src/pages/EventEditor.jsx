@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { LIMITS } from '../../shared/limits.js';
+import { familiesToParticipants, MODE_FAMILIES, MODE_INDIVIDUAL, modeOf, participantsToFamilies, TERMS } from '../../shared/modes.js';
 import { countMembers, normalizeEmail, validateForDraw, validateForSave } from '../../shared/validation.js';
 import { api } from '../api.js';
 import { RunLog, RunStatus } from '../components/RunLog.jsx';
@@ -10,13 +11,19 @@ import { navigate } from '../router.js';
 const DrawProgress = lazy(() => import('../components/DrawProgress.jsx'));
 
 const editable = (e) => ({
+  mode: modeOf(e),
   name: e.name ?? '',
   date: e.date ?? '',
   place: e.place ?? '',
   budgetUsd: e.budgetUsd ?? '',
   families: e.families ?? [],
 });
-const toPayload = (draft) => ({ ...draft, budgetUsd: draft.budgetUsd === '' ? null : Number(draft.budgetUsd) });
+const toPayload = (draft) => ({
+  ...draft,
+  budgetUsd: draft.budgetUsd === '' ? null : Number(draft.budgetUsd),
+  // En el modo individual, un correo vacío significa "todavía sin correo".
+  families: draft.mode === MODE_INDIVIDUAL ? draft.families.map((p) => ({ ...p, guardianEmails: p.guardianEmails.filter((e) => e.trim()) })) : draft.families,
+});
 
 export default function EventEditor({ eventId, user }) {
   const [event, setEvent] = useState(null);
@@ -51,6 +58,8 @@ export default function EventEditor({ eventId, user }) {
   if (error && !event) return <p className="error">{error}</p>;
   if (!event || !draft) return <p className="muted">Cargando…</p>;
 
+  const individual = draft.mode === MODE_INDIVIDUAL;
+  const t = TERMS[draft.mode];
   const total = countMembers(draft.families);
   const atLimit = total >= LIMITS.maxMembers;
   const update = (changes) => setDraft((d) => ({ ...d, ...changes }));
@@ -82,7 +91,10 @@ export default function EventEditor({ eventId, user }) {
     try {
       const res = await api.post(`/sorteos/${eventId}/familias/${family.id}/reenviar-invitacion`);
       setInvited((s) => new Set(s).add(family.id));
-      setMessage({ type: 'ok', text: `Invitación reenviada a la familia ${family.name} (${res.sent} correo${res.sent === 1 ? '' : 's'}).` });
+      setMessage({
+        type: 'ok',
+        text: individual ? `Invitación reenviada a ${family.name}.` : `Invitación reenviada a la familia ${family.name} (${res.sent} correo${res.sent === 1 ? '' : 's'}).`,
+      });
     } catch (e) {
       setMessage({ type: 'error', text: e.message });
       if (e.status === 409) refreshJoined();
@@ -96,7 +108,7 @@ export default function EventEditor({ eventId, user }) {
       const data = await api.put(`/sorteos/${eventId}`, { ...toPayload(draft), version: event.version });
       setEvent(data);
       setDraft(editable(data));
-      const notified = data.notified ? ` Se avisó por correo a ${data.notified} responsable(s) nuevo(s).` : '';
+      const notified = data.notified ? ` Se envió la invitación por correo a ${data.notified} ${data.notified === 1 ? 'persona nueva' : 'personas nuevas'}.` : '';
       setMessage({ type: 'ok', text: `Cambios guardados.${notified}` });
       return true;
     } catch (e) {
@@ -109,7 +121,7 @@ export default function EventEditor({ eventId, user }) {
 
   const startDraw = async () => {
     const again = event.drawCount > 0;
-    if (again && !confirm(`Ya se realizó el sorteo #${event.drawCount}. Si sorteas de nuevo, todas las asignaciones cambiarán y todas las familias recibirán un correo. ¿Continuar?`)) return;
+    if (again && !confirm(`Ya se realizó el sorteo #${event.drawCount}. Si sorteas de nuevo, todas las asignaciones cambiarán y ${individual ? 'todos los participantes' : 'todas las familias'} recibirán un correo. ¿Continuar?`)) return;
     if (dirty && !(await save())) return;
     setMessage(null);
     const requestId = newId();
@@ -139,9 +151,26 @@ export default function EventEditor({ eventId, user }) {
     update({ families: [...draft.families, { id: newId(), name: '', guardianEmails: [''], members: [{ id: newId(), name: '' }] }] });
 
   const removeFamily = (family) => {
-    if (isOwnFamily(family)) return alert('No puedes eliminar tu propia familia: eres el organizador.');
-    if (!confirm(`¿Eliminar la familia "${family.name || 'sin nombre'}" y sus integrantes?`)) return;
+    if (individual) {
+      if (isOwnFamily(family)) return alert('No puedes quitarte del sorteo: eres el organizador.');
+      if (!confirm(`¿Quitar a "${family.name || 'participante sin nombre'}" del sorteo?`)) return;
+    } else {
+      if (isOwnFamily(family)) return alert('No puedes eliminar tu propia familia: eres el organizador.');
+      if (!confirm(`¿Eliminar la familia "${family.name || 'sin nombre'}" y sus integrantes?`)) return;
+    }
     update({ families: draft.families.filter((f) => f.id !== family.id) });
+  };
+
+  /** RF-38: cambiar el tipo de sorteo antes del primer sorteo. */
+  const changeMode = (mode) => {
+    if (mode === draft.mode) return;
+    if (mode === MODE_INDIVIDUAL) {
+      if (!confirm('Cada integrante pasará a ser un participante con su propio Gmail. Después revisa y completa los correos que falten. ¿Continuar?')) return;
+      update({ mode, families: familiesToParticipants(draft.families, { newId, ownerEmail, ownerName: user?.displayName }) });
+    } else {
+      if (!confirm('Cada participante pasará a ser una familia de una persona. Después puedes renombrar las familias y agregarles integrantes. ¿Continuar?')) return;
+      update({ mode, families: participantsToFamilies(draft.families) });
+    }
   };
 
   const appUrl = window.location.origin;
@@ -173,18 +202,43 @@ export default function EventEditor({ eventId, user }) {
             <input type="number" min="0" step="0.01" inputMode="decimal" value={draft.budgetUsd} onChange={(e) => update({ budgetUsd: e.target.value })} />
           </label>
         </div>
+        <ModeChooser mode={draft.mode} onChange={changeMode} locked={event.drawCount > 0} />
       </section>
 
       <section className="stack">
         <div className="row space">
           <h2>
-            Familias <span className="muted small">({draft.families.length} familias · {total} de {LIMITS.maxMembers} integrantes)</span>
+            {t.Many}{' '}
+            <span className="muted small">
+              {individual ? `(${total} de ${LIMITS.maxMembers})` : `(${draft.families.length} familias · ${total} de ${LIMITS.maxMembers} integrantes)`}
+            </span>
           </h2>
           <button className="secondary" onClick={addFamily} disabled={atLimit}>
-            ＋ Agregar familia
+            ＋ Agregar {t.one}
           </button>
         </div>
-        {atLimit && <p className="warn-box card">Se alcanzó el máximo de {LIMITS.maxMembers} integrantes por sorteo.</p>}
+        {atLimit && (
+          <p className="warn-box card">
+            Se alcanzó el máximo de {LIMITS.maxMembers} {individual ? 'participantes' : 'integrantes'} por sorteo.
+          </p>
+        )}
+        {individual ? (
+          <div className="card participants">
+            {draft.families.map((p) => (
+              <ParticipantRow
+                key={p.id}
+                participant={p}
+                own={isOwnFamily(p)}
+                status={statusOf(p)}
+                invited={invited.has(p.id)}
+                onResend={() => resend(p)}
+                onChange={(fn) => updateFamily(p.id, fn)}
+                onRemove={() => removeFamily(p)}
+              />
+            ))}
+            {draft.families.length === 0 && <p className="muted small">Todavía no hay participantes.</p>}
+          </div>
+        ) : (
         <div className="families">
           {draft.families.map((family) => (
             <FamilyCard
@@ -200,6 +254,7 @@ export default function EventEditor({ eventId, user }) {
             />
           ))}
         </div>
+        )}
       </section>
 
       {drawErrors.length > 0 && (
@@ -216,19 +271,20 @@ export default function EventEditor({ eventId, user }) {
       {pending.length > 0 && drawErrors.length === 0 && (
         <div className="card warn-box stack-sm">
           <strong>
-            Ingresaron {joinedCount} de {draft.families.length} familias. El sorteo se habilita cuando todas hayan ingresado.
+            Ingresaron {joinedCount} de {draft.families.length} {t.many}. El sorteo se habilita cuando {t.all} hayan ingresado.
           </strong>
           <ul className="pending-list">
             {pending.map((f) => (
               <li key={f.id}>
-                {f.name || 'Familia sin nombre'}
-                {statusOf(f) === 'new' ? ': nueva, recibirá la invitación al guardar' : ': todavía no ha ingresado'}
+                {f.name || `${t.One} sin nombre`}
+                {statusOf(f) === 'new' ? ': recibirá la invitación al guardar' : ': todavía no ha ingresado'}
               </li>
             ))}
           </ul>
           <p className="small muted">
-            Una familia ingresa cuando uno de sus responsables abre el sorteo con su Gmail. Puedes reenviarle la invitación desde su tarjeta, cambiar el correo
-            responsable o quitar la familia.
+            {individual
+              ? 'Un participante ingresa cuando abre el sorteo con su Gmail. Puedes reenviarle la invitación, corregir su correo o quitarlo del sorteo.'
+              : 'Una familia ingresa cuando uno de sus responsables abre el sorteo con su Gmail. Puedes reenviarle la invitación desde su tarjeta, cambiar el correo responsable o quitar la familia.'}
           </p>
           <div className="row">
             <button className="secondary small-btn" onClick={refreshJoined} disabled={refreshing}>
@@ -240,7 +296,8 @@ export default function EventEditor({ eventId, user }) {
 
       {event.status === 'volver_a_sortear' && !dirty && (
         <p className="card warn-box">
-          Agregaste o quitaste integrantes después del sorteo. Las familias siguen viendo el sorteo anterior hasta que vuelvas a sortear.
+          Agregaste o quitaste {individual ? 'participantes' : 'integrantes'} después del sorteo. {individual ? 'Los participantes siguen' : 'Las familias siguen'} viendo el
+          sorteo anterior hasta que vuelvas a sortear.
         </p>
       )}
 
@@ -274,8 +331,15 @@ export default function EventEditor({ eventId, user }) {
           </button>
         </div>
         <p className="small muted">
-          Como organizador no ves las asignaciones de otras familias. Las de tu familia están en{' '}
-          <a href={`#/sorteo/${eventId}`}>Ver mi familia</a>.
+          {individual ? (
+            <>
+              Como organizador no ves las asignaciones de los demás. La tuya está en <a href={`#/sorteo/${eventId}`}>Ver mi amigo secreto</a>.
+            </>
+          ) : (
+            <>
+              Como organizador no ves las asignaciones de otras familias. Las de tu familia están en <a href={`#/sorteo/${eventId}`}>Ver mi familia</a>.
+            </>
+          )}
         </p>
       </section>
 
@@ -302,10 +366,59 @@ export default function EventEditor({ eventId, user }) {
   );
 }
 
+function ModeChooser({ mode, onChange, locked }) {
+  const options = [
+    [MODE_FAMILIES, '👨‍👩‍👧 Por familias', 'Cada familia tiene 1 o 2 responsables con Gmail, que ven a quién le regala cada integrante. Nadie le regala a alguien de su propia familia.'],
+    [MODE_INDIVIDUAL, '🙋 Individual', 'Cada participante tiene su propio Gmail y ve solo a quién le regala él. Cualquiera puede regalarle a cualquiera.'],
+  ];
+  return (
+    <fieldset className="mode-chooser" disabled={locked}>
+      <legend className="label">Tipo de sorteo</legend>
+      <div className="mode-options">
+        {options.map(([value, title, description]) => (
+          <label key={value} className={`mode-option ${mode === value ? 'active' : ''}`}>
+            <input type="radio" name="mode" value={value} checked={mode === value} onChange={() => onChange(value)} />
+            <span>
+              <strong>{title}</strong>
+              <span className="small muted">{description}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {locked && <p className="small muted">El tipo de sorteo solo se puede cambiar antes del primer sorteo.</p>}
+    </fieldset>
+  );
+}
+
+/** Modo individual: un participante = un nombre y un Gmail. */
+function ParticipantRow({ participant, own, status, invited, onResend, onChange, onRemove }) {
+  const setName = (name) => onChange((p) => ({ ...p, name, members: [{ ...p.members[0], name }] }));
+  const setEmail = (email) => onChange((p) => ({ ...p, guardianEmails: [email] }));
+  return (
+    <div className="participant">
+      <input value={participant.members[0]?.name ?? ''} placeholder="Nombre" maxLength={LIMITS.memberNameMax} onChange={(e) => setName(e.target.value)} />
+      <input type="email" value={participant.guardianEmails[0] ?? ''} placeholder="correo@gmail.com" onChange={(e) => setEmail(e.target.value)} />
+      <div className="row participant-status">
+        {own ? <span className="badge role">Tú</span> : JOIN_BADGES[status]}
+        {status === 'pending' && !own && (
+          <button className="link small" onClick={onResend} disabled={invited}>
+            {invited ? 'Reenviada' : '✉️ Reenviar'}
+          </button>
+        )}
+        {!own && (
+          <button className="icon" title="Quitar participante" onClick={onRemove}>
+            ✕
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const JOIN_BADGES = {
   joined: <span className="badge ok">✔ Ingresó</span>,
   pending: <span className="badge warn">⏳ Pendiente</span>,
-  new: <span className="badge">Nueva: se invitará al guardar</span>,
+  new: <span className="badge">Se invitará al guardar</span>,
 };
 
 function FamilyCard({ family, own, status, invited, onResend, atLimit, onChange, onRemove }) {

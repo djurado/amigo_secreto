@@ -397,6 +397,95 @@ describe('listas de deseos', () => {
   });
 });
 
+describe('sorteo individual (sección 4.4)', () => {
+  let soloId;
+  const person = (id, name, email) => ({ id, name, guardianEmails: [email], members: [{ id: `m-${id}`, name }] });
+
+  it('el organizador queda como primer participante', async () => {
+    const res = await users.ana.post('/sorteos', { name: 'Oficina', mode: 'individual' });
+    soloId = res.body.id;
+    const detail = (await users.ana.get(`/sorteos/${soloId}`)).body;
+    expect(detail.mode).toBe('individual');
+    expect(detail.families).toEqual([{ id: expect.any(String), name: 'Ana', guardianEmails: ['ana@gmail.com'], members: [{ id: expect.any(String), name: 'Ana' }] }]);
+  });
+
+  it('invita a cada participante y espera a que todos ingresen', async () => {
+    const detail = (await users.ana.get(`/sorteos/${soloId}`)).body;
+    outbox.length = 0;
+    const families = [
+      detail.families[0],
+      person('pb', 'Beto', 'betogomez@gmail.com'),
+      person('pc', 'Carla', 'carla@gmail.com'),
+      person('pd', 'Dani', 'dani@gmail.com'),
+    ];
+    const saved = await users.ana.put(`/sorteos/${soloId}`, { ...detail, families });
+    expect(saved.status).toBe(200);
+    expect(outbox).toHaveLength(3);
+    expect(outbox[0].text).toContain('te agregó como participante');
+
+    const blocked = await users.ana.post(`/sorteos/${soloId}/sortear`, { requestId: randomUUID() });
+    expect(blocked.body.error).toBe('Faltan 3 participantes por ingresar a la aplicación.');
+    expect(blocked.body.details).toContain('Carla todavía no ha ingresado.');
+
+    for (const who of ['beto', 'carla', 'dani']) {
+      const view = await users[who].get(`/sorteos/${soloId}/mi-familia`);
+      expect(view.body.event.mode).toBe('individual');
+      expect(view.body.family.members).toHaveLength(1);
+    }
+  });
+
+  it('sortea: cada participante ve solo a quién le regala, sin regalarse a sí mismo', async () => {
+    outbox.length = 0;
+    const res = await users.ana.post(`/sorteos/${soloId}/sortear`, { requestId: randomUUID() });
+    expect(res.body).toMatchObject({ drawNumber: 1, status: 'completado' });
+    expect(outbox[0].bcc).toHaveLength(4);
+    expect(outbox[0].text).toContain('Entra para ver a quién le regalas.');
+
+    const edges = new Map();
+    for (const who of ['ana', 'beto', 'carla', 'dani']) {
+      const view = (await users[who].get(`/sorteos/${soloId}/mi-familia`)).body;
+      expect(view.assignments).toHaveLength(1);
+      const [a] = view.assignments;
+      expect(a.giverId).toBe(view.family.members[0].id);
+      expect(a.receiver.memberId).not.toBe(a.giverId);
+      edges.set(a.giverId, a.receiver.memberId);
+    }
+    // Una sola cadena que pasa por los 4.
+    const start = [...edges.keys()][0];
+    const visited = new Set();
+    for (let cur = start; !visited.has(cur); cur = edges.get(cur)) visited.add(cur);
+    expect(visited.size).toBe(4);
+  });
+
+  it('un participante corrige su nombre (RF-43)', async () => {
+    const view = (await users.carla.get(`/sorteos/${soloId}/mi-familia`)).body;
+    const res = await users.carla.patch(`/sorteos/${soloId}/mi-familia`, { members: [{ id: view.family.members[0].id, name: 'Carla G.' }] });
+    expect(res.status).toBe(200);
+    const detail = (await users.ana.get(`/sorteos/${soloId}`)).body;
+    expect(detail.families.find((f) => f.id === 'pc').name).toBe('Carla G.');
+  });
+
+  it('el tipo de sorteo no se puede cambiar después del sorteo (RF-38)', async () => {
+    const detail = (await users.ana.get(`/sorteos/${soloId}`)).body;
+    const res = await users.ana.put(`/sorteos/${soloId}`, { ...detail, mode: 'familias' });
+    expect(res.status).toBe(409);
+  });
+
+  it('copiar un sorteo por familias como individual convierte a cada integrante en participante', async () => {
+    const res = await users.ana.post('/sorteos', { name: 'Individual copiado', mode: 'individual', copyFrom: eventId });
+    const copy = (await users.ana.get(`/sorteos/${res.body.id}`)).body;
+    expect(copy.mode).toBe('individual');
+    expect(copy.families.map((p) => p.name)).toEqual(['Ana', 'Ana Pérez', 'Luisito Pérez', 'Beto Gómez', 'Carla Gómez', 'Dani Ruiz', 'Teo Ruiz']);
+    expect(copy.families.filter((p) => p.guardianEmails.length > 0)).toHaveLength(1); // solo el organizador
+
+    // Antes del primer sorteo sí se puede volver a "por familias".
+    const back = await users.ana.put(`/sorteos/${res.body.id}`, { ...copy, mode: 'familias' });
+    expect(back.status).toBe(200);
+    expect(back.body.mode).toBe('familias');
+    await users.ana.del(`/sorteos/${res.body.id}`);
+  });
+});
+
 describe('reutilizar y eliminar', () => {
   it('copia las familias de un sorteo propio, sin listas de deseos (RF-21)', async () => {
     const res = await users.ana.post('/sorteos', { name: 'Navidad 2027', copyFrom: eventId });

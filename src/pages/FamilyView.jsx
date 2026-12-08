@@ -1,6 +1,7 @@
 // Vista de mi familia en un sorteo (secciones 5.4 y 5.5).
 import { useCallback, useEffect, useState } from 'react';
 import { LIMITS } from '../../shared/limits.js';
+import { MODE_INDIVIDUAL } from '../../shared/modes.js';
 import { api } from '../api.js';
 import { WishListEditor, WishListView } from '../components/WishList.jsx';
 import { formatDate, formatDateTime, formatMoney, hoursUntil } from '../format.js';
@@ -26,6 +27,7 @@ export default function FamilyView({ eventId }) {
   if (!view) return <p className="muted">Cargando…</p>;
 
   const { event, family, assignments, isOwner } = view;
+  const individual = event.mode === MODE_INDIVIDUAL;
   const membersById = new Map(family.members.map((m) => [m.id, m]));
   const allRevealed = assignments && assignments.every((a) => revealed.has(a.giverId));
   const toggle = (id) =>
@@ -57,7 +59,7 @@ export default function FamilyView({ eventId }) {
           {event.place && ` · ${event.place}`}
         </p>
         <div className="row">
-          <span className="badge role">Familia {family.name}</span>
+          <span className="badge role">{individual ? `Participante: ${family.name}` : `Familia ${family.name}`}</span>
           {event.budgetUsd != null && <span className="badge budget">Presupuesto por regalo: {formatMoney(event.budgetUsd)}</span>}
         </div>
         {event.drawCount > 0 && (
@@ -69,8 +71,8 @@ export default function FamilyView({ eventId }) {
 
       <section className="stack">
         <div className="row space">
-          <h2>¿A quién le regala cada uno?</h2>
-          {assignments && (
+          <h2>{individual ? '¿A quién le regalas?' : '¿A quién le regala cada uno?'}</h2>
+          {assignments && !individual && (
             <button className="secondary" onClick={() => setRevealed(allRevealed ? new Set() : new Set(assignments.map((a) => a.giverId)))}>
               {allRevealed ? '🙈 Ocultar todas' : '👀 Revelar todas'}
             </button>
@@ -79,18 +81,23 @@ export default function FamilyView({ eventId }) {
         {!assignments ? (
           <div className="card empty">
             <div className="big-emoji">⏳</div>
-            <p>✔ Tu familia ya ingresó y está confirmada. El sorteo aún no se ha realizado.</p>
+            <p>{individual ? '✔ Ya ingresaste y estás confirmado.' : '✔ Tu familia ya ingresó y está confirmada.'} El sorteo aún no se ha realizado.</p>
             {event.waitingForFamilies && (
-              <p className="muted small">Se hará cuando todas las familias hayan ingresado a la aplicación. Te avisaremos por correo.</p>
+              <p className="muted small">
+                Se hará cuando {individual ? 'todos los participantes' : 'todas las familias'} hayan ingresado a la aplicación. Te avisaremos por correo.
+              </p>
             )}
-            <p className="muted small">Mientras tanto, puedes escribir las listas de deseos de tu familia más abajo.</p>
+            <p className="muted small">
+              Mientras tanto, puedes escribir {individual ? 'tu lista de deseos' : 'las listas de deseos de tu familia'} más abajo.
+            </p>
           </div>
         ) : (
           assignments.map((a) => (
             <Assignment
               key={a.giverId}
               eventId={eventId}
-              giverName={membersById.get(a.giverId)?.name}
+              giverName={individual ? 'Tú' : membersById.get(a.giverId)?.name}
+              individual={individual}
               receiver={a.receiver}
               revealed={revealed.has(a.giverId)}
               onToggle={() => toggle(a.giverId)}
@@ -100,16 +107,18 @@ export default function FamilyView({ eventId }) {
         )}
       </section>
 
-      <RenameMembers eventId={eventId} family={family} onSaved={setView} />
+      <RenameMembers eventId={eventId} family={family} individual={individual} onSaved={setView} />
 
       <section className="stack">
-        <h2>Listas de deseos de mi familia</h2>
+        <h2>{individual ? 'Mi lista de deseos' : 'Listas de deseos de mi familia'}</h2>
         <p className="muted small">
-          Las ve tu familia y la familia que le regala a cada integrante. Hasta {LIMITS.maxWishes} ideas por persona.
+          {individual
+            ? `La ve solo quien te tiene como amigo secreto. Hasta ${LIMITS.maxWishes} ideas.`
+            : `Las ve tu familia y la familia que le regala a cada integrante. Hasta ${LIMITS.maxWishes} ideas por persona.`}
         </p>
         {family.members.map((m) => (
           <div key={m.id} className="card">
-            <h3>{m.name}</h3>
+            {!individual && <h3>{m.name}</h3>}
             <WishListEditor eventId={eventId} member={m} onChange={(w) => setMemberWishes(m.id, w)} />
           </div>
         ))}
@@ -118,7 +127,7 @@ export default function FamilyView({ eventId }) {
   );
 }
 
-function Assignment({ eventId, giverName, receiver, revealed, onToggle, onSuggested }) {
+function Assignment({ eventId, giverName, individual, receiver, revealed, onToggle, onSuggested }) {
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState('');
   const waitHours = receiver.suggestionAvailableAt ? hoursUntil(receiver.suggestionAvailableAt) : 0;
@@ -129,7 +138,7 @@ function Assignment({ eventId, giverName, receiver, revealed, onToggle, onSugges
     try {
       const res = await api.post(`/sorteos/${eventId}/deseos/${receiver.memberId}/pedir-sugerencias`);
       onSuggested(res.availableAt);
-      setNote('Listo: le pedimos ideas a su familia, sin decir quién lo pidió.');
+      setNote(individual ? 'Listo: le pedimos ideas, sin decir quién lo pidió.' : 'Listo: le pedimos ideas a su familia, sin decir quién lo pidió.');
     } catch (e) {
       if (e.details?.availableAt) onSuggested(e.details.availableAt);
       setNote(e.message);
@@ -148,9 +157,9 @@ function Assignment({ eventId, giverName, receiver, revealed, onToggle, onSugges
       </div>
       {revealed && (
         <div className="reveal stack-sm">
-          <p className="muted small">le regala a…</p>
+          <p className="muted small">{individual ? 'le regalas a…' : 'le regala a…'}</p>
           <p className="receiver">{receiver.name}</p>
-          {receiver.familyName && <p className="muted">Familia {receiver.familyName}</p>}
+          {receiver.familyName && !individual && <p className="muted">Familia {receiver.familyName}</p>}
           <div className="receiver-wishes">
             <h4>Su lista de deseos</h4>
             <WishListView eventId={eventId} memberId={receiver.memberId} wishes={receiver.wishes} />
@@ -168,7 +177,7 @@ function Assignment({ eventId, giverName, receiver, revealed, onToggle, onSugges
 }
 
 /** RF-43: corregir nombres de los integrantes de mi familia. */
-function RenameMembers({ eventId, family, onSaved }) {
+function RenameMembers({ eventId, family, individual, onSaved }) {
   const [editing, setEditing] = useState(false);
   const [names, setNames] = useState({});
   const [busy, setBusy] = useState(false);
@@ -198,15 +207,19 @@ function RenameMembers({ eventId, family, onSaved }) {
     return (
       <div className="row">
         <button className="link" onClick={start}>
-          ✏️ Corregir nombres de mi familia
+          {individual ? '✏️ Corregir mi nombre' : '✏️ Corregir nombres de mi familia'}
         </button>
       </div>
     );
   }
   return (
     <section className="card stack-sm">
-      <h2>Corregir nombres</h2>
-      <p className="muted small">Puedes corregir cómo se escribe cada nombre. Para agregar o quitar integrantes, pídeselo al organizador.</p>
+      <h2>{individual ? 'Corregir mi nombre' : 'Corregir nombres'}</h2>
+      <p className="muted small">
+        {individual
+          ? 'Puedes corregir cómo se escribe tu nombre.'
+          : 'Puedes corregir cómo se escribe cada nombre. Para agregar o quitar integrantes, pídeselo al organizador.'}
+      </p>
       {family.members.map((m) => (
         <input key={m.id} value={names[m.id] ?? ''} maxLength={LIMITS.memberNameMax} onChange={(e) => setNames((n) => ({ ...n, [m.id]: e.target.value }))} />
       ))}
@@ -216,7 +229,7 @@ function RenameMembers({ eventId, family, onSaved }) {
           Cancelar
         </button>
         <button className="primary" onClick={save} disabled={busy}>
-          Guardar nombres
+          {individual ? 'Guardar' : 'Guardar nombres'}
         </button>
       </div>
     </section>

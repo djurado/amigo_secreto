@@ -2,6 +2,7 @@
 // autenticado y solo descifra y devuelve lo que su papel en el sorteo le permite ver.
 import { FieldValue } from 'firebase-admin/firestore';
 import { LIMITS } from '../shared/limits.js';
+import { familiesToParticipants, isIndividual, MODE_FAMILIES, MODE_INDIVIDUAL, modeOf, participantsToFamilies, syncParticipantNames } from '../shared/modes.js';
 import { nameKey, normalizeEmail, validateForSave } from '../shared/validation.js';
 import { decryptJSON, emailHash, encryptJSON, KEY_VERSION } from './crypto.js';
 import { runDraw } from './draw-service.js';
@@ -56,17 +57,20 @@ function parseEventInput(body) {
     seenIds.add(value);
     return value;
   };
+  const mode = body.mode === MODE_INDIVIDUAL ? MODE_INDIVIDUAL : MODE_FAMILIES;
+  const parsed = families.map((f) => ({
+    id: uniqueId(f?.id),
+    name: str(f?.name),
+    guardianEmails: (Array.isArray(f?.guardianEmails) ? f.guardianEmails : []).map(str).filter(Boolean),
+    members: (Array.isArray(f?.members) ? f.members : []).map((m) => ({ id: uniqueId(m?.id), name: str(m?.name) })),
+  }));
   return {
+    mode,
     name: str(body.name),
     date: str(body.date),
     place: str(body.place),
     budgetUsd: parseBudget(body.budgetUsd),
-    families: families.map((f) => ({
-      id: uniqueId(f?.id),
-      name: str(f?.name),
-      guardianEmails: (Array.isArray(f?.guardianEmails) ? f.guardianEmails : []).map(str).filter(Boolean),
-      members: (Array.isArray(f?.members) ? f.members : []).map((m) => ({ id: uniqueId(m?.id), name: str(m?.name) })),
-    })),
+    families: mode === MODE_INDIVIDUAL ? syncParticipantNames(parsed) : parsed,
   };
 }
 
@@ -85,7 +89,7 @@ async function notifyAdded(eventId, data, previousEmails, ownerEmail, appUrl) {
     for (const email of family.guardianEmails) {
       const key = normalizeEmail(email);
       if (before.has(key) || key === normalizeEmail(ownerEmail)) continue;
-      const mail = addedToEvent({ organizerName: data.ownerName, familyName: family.name, eventName: data.name, link: eventLink(appUrl, eventId) });
+      const mail = addedToEvent({ organizerName: data.ownerName, familyName: family.name, eventName: data.name, individual: isIndividual(data), link: eventLink(appUrl, eventId) });
       sends.push(sendMail({ to: [email], ...mail }).then(() => 1, () => 0));
     }
   }
@@ -101,6 +105,7 @@ function summary(event, user) {
   const { isOwner, family } = roleOf(event, user);
   return {
     id: event.id,
+    mode: modeOf(event.data),
     name: event.data.name,
     date: event.data.date,
     place: event.data.place,
@@ -120,6 +125,7 @@ async function ownerDetail(event) {
     id: event.id,
     version: event.version,
     ...event.data,
+    mode: modeOf(event.data),
     status: drawStatus(event),
     joinedFamilyIds: event.data.families.filter((f) => familyJoined(event, f)).map((f) => f.id),
     drawCount: event.draw?.count ?? 0,
@@ -177,6 +183,7 @@ export async function listEvents(user) {
 
 export async function createEvent(user, body, appUrl) {
   const input = parseEventInput({ ...body, families: [] });
+  const individual = input.mode === MODE_INDIVIDUAL;
   let families = [];
   if (body?.copyFrom) {
     const source = await requireOwner(body.copyFrom, user);
@@ -186,13 +193,22 @@ export async function createEvent(user, body, appUrl) {
       guardianEmails: [...f.guardianEmails],
       members: f.members.map((m) => ({ id: newId(), name: m.name })),
     }));
+    // RF-21 y RF-38: si el sorteo copiado es de otro tipo, se convierte.
+    if (individual && !isIndividual(source.data)) {
+      families = familiesToParticipants(families, { newId, ownerEmail: user.email, ownerName: user.name });
+    } else if (!individual && isIndividual(source.data)) {
+      families = participantsToFamilies(families);
+    }
   }
   if (!families.some((f) => f.guardianEmails.some((e) => normalizeEmail(e) === user.email))) {
+    const ownerName = user.name.slice(0, LIMITS.memberNameMax);
+    const taken = individual && families.some((f) => nameKey(f.name) === nameKey(ownerName));
+    const name = taken ? `${ownerName} (organizador)`.slice(0, LIMITS.memberNameMax) : ownerName;
     families.unshift({
       id: newId(),
-      name: `Familia de ${user.name.split(' ')[0]}`.slice(0, LIMITS.familyNameMax),
+      name: individual ? name : `Familia de ${user.name.split(' ')[0]}`.slice(0, LIMITS.familyNameMax),
       guardianEmails: [user.rawEmail],
-      members: [{ id: newId(), name: user.name.slice(0, LIMITS.memberNameMax) }],
+      members: [{ id: newId(), name: individual ? name : ownerName }],
     });
   }
   const data = { ...input, families, ownerEmail: user.rawEmail, ownerName: user.name };
@@ -217,6 +233,9 @@ export async function updateEvent(user, eventId, body, appUrl) {
     const event = await loadEvent(eventId, tx);
     if (event.ownerUid !== user.uid) throw forbidden('Solo el organizador puede administrar este sorteo.');
     if (body.version !== event.version) throw conflict('Alguien modificó este sorteo mientras lo editabas. Recarga la página para ver los cambios.');
+    if (input.mode !== modeOf(event.data) && event.draw) {
+      throw conflict('El tipo de sorteo (por familias o individual) solo se puede cambiar antes del primer sorteo.');
+    }
     previous = event;
     data = { ...input, ownerEmail: event.data.ownerEmail, ownerName: event.data.ownerName };
     assertValid(data, event.data.ownerEmail);
@@ -251,9 +270,12 @@ export async function deleteEvent(user, eventId) {
 export async function resendInvitation(user, eventId, familyId, appUrl) {
   const event = await requireOwner(eventId, user);
   const family = event.data.families.find((f) => f.id === checkId(familyId, 'identificador de familia'));
-  if (!family) throw notFound('La familia no existe en este sorteo. Si la acabas de agregar, guarda los cambios primero.');
-  if (familyJoined(event, family)) throw conflict(`La familia ${family.name} ya ingresó; no hace falta reenviarle la invitación.`);
-  const mail = addedToEvent({ organizerName: event.data.ownerName, familyName: family.name, eventName: event.data.name, link: eventLink(appUrl, event.id) });
+  if (!family) throw notFound('No está en este sorteo. Si lo acabas de agregar, guarda los cambios primero.');
+  const individual = isIndividual(event.data);
+  if (familyJoined(event, family)) {
+    throw conflict(`${individual ? family.name : `La familia ${family.name}`} ya ingresó; no hace falta reenviarle la invitación.`);
+  }
+  const mail = addedToEvent({ organizerName: event.data.ownerName, familyName: family.name, eventName: event.data.name, individual, link: eventLink(appUrl, event.id) });
   try {
     await sendMail({ to: family.guardianEmails, ...mail });
   } catch {
@@ -312,6 +334,7 @@ export async function myFamily(user, eventId) {
   return {
     event: {
       id: event.id,
+      mode: modeOf(event.data),
       name: event.data.name,
       date: event.data.date,
       place: event.data.place,
@@ -339,6 +362,7 @@ export async function renameMembers(user, eventId, body) {
       throw badRequest('Solo se pueden corregir nombres; no se pueden agregar ni quitar integrantes.');
     }
     family.members = family.members.map((m) => ({ ...m, name: names.get(m.id) }));
+    if (isIndividual(event.data)) family.name = family.members[0].name; // RF-43 en modo individual
     assertValid(event.data, event.data.ownerEmail);
     tx.update(col.events().doc(eventId), { ...eventFields(eventId, event.data), version: event.version + 1 });
   });
@@ -447,7 +471,7 @@ export async function requestSuggestions(user, eventId, memberId, appUrl) {
   try {
     await sendMail({
       to: target.family.guardianEmails,
-      ...suggestionRequest({ memberName: target.member.name, eventName: event.data.name, link: eventLink(appUrl, event.id) }),
+      ...suggestionRequest({ memberName: target.member.name, eventName: event.data.name, individual: isIndividual(event.data), link: eventLink(appUrl, event.id) }),
     });
   } catch {
     // Si el correo no salió, se puede volver a intentar de inmediato.
