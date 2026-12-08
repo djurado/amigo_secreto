@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { LIMITS } from '../../shared/limits.js';
 import { MODE_INDIVIDUAL } from '../../shared/modes.js';
 import { api } from '../api.js';
+import { GiftBox, Houses, Icon } from '../components/Art.jsx';
 import { WishListEditor, WishListView } from '../components/WishList.jsx';
 import { formatDate, formatDateTime, formatMoney, hoursUntil } from '../format.js';
 
@@ -74,14 +75,16 @@ export default function FamilyView({ eventId }) {
           <h2>{individual ? '¿A quién le regalas?' : '¿A quién le regala cada uno?'}</h2>
           {assignments && !individual && (
             <button className="secondary" onClick={() => setRevealed(allRevealed ? new Set() : new Set(assignments.map((a) => a.giverId)))}>
-              {allRevealed ? '🙈 Ocultar todas' : '👀 Revelar todas'}
+              <Icon name={allRevealed ? 'eyeOff' : 'eye'} />
+              {allRevealed ? 'Ocultar todas' : 'Revelar todas'}
             </button>
           )}
         </div>
         {!assignments ? (
           <div className="card empty">
-            <div className="big-emoji">⏳</div>
-            <p>{individual ? '✔ Ya ingresaste y estás confirmado.' : '✔ Tu familia ya ingresó y está confirmada.'} El sorteo aún no se ha realizado.</p>
+            <Houses total={1} lit={1} label={individual ? 'Ya ingresaste' : 'Tu familia ya ingresó'} />
+            <h3>{individual ? 'Ya ingresaste y estás confirmado' : 'Tu familia ya ingresó y está confirmada'}</h3>
+            <p>El sorteo aún no se ha realizado.</p>
             {event.waitingForFamilies && (
               <p className="muted small">
                 Se hará cuando {individual ? 'todos los participantes' : 'todas las familias'} hayan ingresado a la aplicación. Te avisaremos por correo.
@@ -148,29 +151,44 @@ function Assignment({ eventId, giverName, individual, receiver, revealed, onTogg
   };
 
   return (
-    <article className={`card assignment ${revealed ? 'open' : ''}`}>
-      <div className="row space">
+    <article className="card assignment">
+      <div className="assignment-head">
+        {!revealed && <GiftBox className="small" />}
         <h3>{giverName}</h3>
         <button className={revealed ? 'link' : 'primary'} onClick={onToggle}>
-          {revealed ? 'Ocultar' : '🎁 Revelar'}
+          {revealed ? (
+            <>
+              <Icon name="eyeOff" />
+              Ocultar
+            </>
+          ) : (
+            <>
+              <Icon name="gift" />
+              Revelar
+            </>
+          )}
         </button>
       </div>
       {revealed && (
-        <div className="reveal stack-sm">
-          <p className="muted small">{individual ? 'le regalas a…' : 'le regala a…'}</p>
-          <p className="receiver">{receiver.name}</p>
-          {receiver.familyName && !individual && <p className="muted">Familia {receiver.familyName}</p>}
+        <>
+          <div className="reveal" aria-live="polite">
+            <GiftBox open />
+            <p className="reveal-label">{individual ? 'Este año le regalas a' : 'Le regala a'}</p>
+            <p className="receiver">{receiver.name}</p>
+            {receiver.familyName && !individual && <p className="receiver-family">Familia {receiver.familyName}</p>}
+          </div>
           <div className="receiver-wishes">
             <h4>Su lista de deseos</h4>
             <WishListView eventId={eventId} memberId={receiver.memberId} wishes={receiver.wishes} />
             <div className="row">
               <button className="secondary small-btn" onClick={askSuggestions} disabled={sending || waitHours > 0}>
-                {waitHours > 0 ? `Ya se pidió; podrás volver a pedir en ${waitHours} h` : '✉️ Pedir sugerencias'}
+                {waitHours === 0 && <Icon name="mail" />}
+                {waitHours > 0 ? `Ya se pidió; podrás volver a pedir en ${waitHours} h` : 'Pedir sugerencias'}
               </button>
             </div>
             {note && <p className="small">{note}</p>}
           </div>
-        </div>
+        </>
       )}
     </article>
   );
@@ -207,7 +225,8 @@ function RenameMembers({ eventId, family, individual, onSaved }) {
     return (
       <div className="row">
         <button className="link" onClick={start}>
-          {individual ? '✏️ Corregir mi nombre' : '✏️ Corregir nombres de mi familia'}
+          <Icon name="edit" />
+          {individual ? 'Corregir mi nombre' : 'Corregir nombres de mi familia'}
         </button>
       </div>
     );

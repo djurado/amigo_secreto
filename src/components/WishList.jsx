@@ -1,5 +1,6 @@
 // Listas de deseos (sección 5.5): vista de solo lectura y editor para la familia del integrante.
 import { useEffect, useState } from 'react';
+import { Icon } from './Art.jsx';
 import { LIMITS } from '../../shared/limits.js';
 import { api } from '../api.js';
 import { newId } from '../format.js';
@@ -36,7 +37,8 @@ function WishItem({ eventId, memberId, item, children }) {
         <p>{item.text}</p>
         {item.url && (
           <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="small">
-            🔗 Ver enlace
+            <Icon name="link" />
+            Ver enlace
           </a>
         )}
         {children}
@@ -101,7 +103,8 @@ export function WishListEditor({ eventId, member, onChange }) {
       ) : (
         wishes.length < LIMITS.maxWishes && (
           <button className="link" onClick={() => setEditing('new')} disabled={editing !== null}>
-            ＋ Agregar idea ({wishes.length} de {LIMITS.maxWishes})
+            <Icon name="plus" />
+            Agregar idea ({wishes.length} de {LIMITS.maxWishes})
           </button>
         )
       )}
