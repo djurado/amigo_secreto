@@ -378,6 +378,8 @@ Todos los campos marcados con 🔒 se guardan cifrados. Los usuarios **no** acce
 **`events/{eventId}`**: el sorteo.
 ```
 ownerUid, createdAt, updatedAt,
+version,                                       // detecta ediciones simultáneas (organizador y responsables)
+drawLock: { requestId, startedAt } | null,     // un sorteo a la vez
 guardianHashes: [ ... ],                       // huellas de los correos responsables, para buscar "mis sorteos"
 data 🔒: {
   name, date, place, budgetUsd, ownerEmail,
@@ -406,9 +408,9 @@ item 🔒: { text, url?, photo? }                // photo: imagen comprimida, co
 lastRequestedAt
 ```
 
-**`drawRuns/{eventId}_{número}`**: el registro de cada sorteo realizado. Se conservan todos.
+**`drawRuns/{eventId}_{requestId}`**: el registro de cada pulsación de "Realizar sorteo". Se conservan todos.
 ```
-eventId, ownerUid, runNumber, requestId,
+eventId, ownerUid, drawNumber, requestId,
 status: "en_curso" | "reintentando" | "completado" | "error",
 attempt, maxAttempts, startedAt, finishedAt,
 log: [ { at, level: "info" | "aviso" | "error", message } ]   // sin datos secretos
