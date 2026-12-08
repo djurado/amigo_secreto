@@ -4,6 +4,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import { LIMITS } from '../../shared/limits.js';
 import { db } from '../firestore.js';
+import { GiftBox, Icon } from './Art.jsx';
 import { RunLog, RunStatus } from './RunLog.jsx';
 
 export default function DrawProgress({ eventId, requestId, result, error, onClose }) {
@@ -44,7 +45,8 @@ export default function DrawProgress({ eventId, requestId, result, error, onClos
           </div>
           {retrying && (
             <p className="retry">
-              ⚠ Reintentando (intento {run.attempt} de {run.maxAttempts})
+              <Icon name="alert" />
+              Reintentando (intento {run.attempt} de {run.maxAttempts})
             </p>
           )}
           {slow && <p className="muted">Está tardando más de lo normal ({Math.round(elapsed / 1000)} s). Este es el detalle de lo que está pasando:</p>}
@@ -54,7 +56,10 @@ export default function DrawProgress({ eventId, requestId, result, error, onClos
 
       {result && (
         <>
-          <h2>🎉 Sorteo #{result.drawNumber} realizado</h2>
+          <div className="done-head">
+            <GiftBox open className="small" />
+            <h2>Sorteo #{result.drawNumber} realizado</h2>
+          </div>
           <p>Todos recibieron un correo y ya pueden ver a quién le regalan.</p>
         </>
       )}

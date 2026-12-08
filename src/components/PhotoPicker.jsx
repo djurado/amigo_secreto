@@ -1,5 +1,6 @@
 // Foto de una idea (RF-52): elegir archivo o cámara, pegar con copiar y pegar, y recortar.
 import { useCallback, useRef, useState } from 'react';
+import { Icon } from './Art.jsx';
 import Cropper from 'react-easy-crop';
 import { cropAndCompress, imageFromPaste, readFileAsDataUrl } from '../image.js';
 
@@ -55,7 +56,8 @@ export default function PhotoPicker({ value, current, onChange }) {
       ) : (
         <div className="row">
           <button type="button" className="secondary" onClick={() => fileInput.current.click()}>
-            📷 Elegir o tomar foto
+            <Icon name="camera" />
+            Elegir o tomar foto
           </button>
           <div
             className="paste-zone"

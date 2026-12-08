@@ -3,6 +3,7 @@ import { LIMITS } from '../../shared/limits.js';
 import { familiesToParticipants, MODE_FAMILIES, MODE_INDIVIDUAL, modeOf, participantsToFamilies, TERMS } from '../../shared/modes.js';
 import { countMembers, normalizeEmail, validateForDraw, validateForSave } from '../../shared/validation.js';
 import { api } from '../api.js';
+import { Houses, Icon } from '../components/Art.jsx';
 import { RunLog, RunStatus } from '../components/RunLog.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { formatDateTime, newId } from '../format.js';
@@ -214,7 +215,8 @@ export default function EventEditor({ eventId, user }) {
             </span>
           </h2>
           <button className="secondary" onClick={addFamily} disabled={atLimit}>
-            ＋ Agregar {t.one}
+            <Icon name="plus" />
+            Agregar {t.one}
           </button>
         </div>
         {atLimit && (
@@ -270,6 +272,7 @@ export default function EventEditor({ eventId, user }) {
 
       {pending.length > 0 && drawErrors.length === 0 && (
         <div className="card warn-box stack-sm">
+          <Houses total={draft.families.length} lit={joinedCount} label={`Ingresaron ${joinedCount} de ${draft.families.length}`} />
           <strong>
             Ingresaron {joinedCount} de {draft.families.length} {t.many}. El sorteo se habilita cuando {t.all} hayan ingresado.
           </strong>
@@ -288,7 +291,8 @@ export default function EventEditor({ eventId, user }) {
           </p>
           <div className="row">
             <button className="secondary small-btn" onClick={refreshJoined} disabled={refreshing}>
-              {refreshing ? 'Actualizando…' : '🔄 Actualizar estado'}
+              <Icon name="refresh" />
+              {refreshing ? 'Actualizando…' : 'Actualizar estado'}
             </button>
           </div>
         </div>
@@ -308,7 +312,8 @@ export default function EventEditor({ eventId, user }) {
           Guardar cambios
         </button>
         <button className="primary" onClick={startDraw} disabled={busy || drawErrors.length > 0 || pending.length > 0 || event.drawInProgress || (drawState && !drawState.result && !drawState.error)}>
-          {event.drawInProgress ? 'Sorteo en curso…' : event.drawCount > 0 ? '🔄 Volver a sortear' : '🎲 Realizar sorteo'}
+          <Icon name="shuffle" />
+          {event.drawInProgress ? 'Sorteo en curso…' : event.drawCount > 0 ? 'Volver a sortear' : 'Realizar sorteo'}
         </button>
       </div>
 
@@ -368,18 +373,21 @@ export default function EventEditor({ eventId, user }) {
 
 function ModeChooser({ mode, onChange, locked }) {
   const options = [
-    [MODE_FAMILIES, '👨‍👩‍👧 Por familias', 'Cada familia tiene 1 o 2 responsables con Gmail, que ven a quién le regala cada integrante. Nadie le regala a alguien de su propia familia.'],
-    [MODE_INDIVIDUAL, '🙋 Individual', 'Cada participante tiene su propio Gmail y ve solo a quién le regala él. Cualquiera puede regalarle a cualquiera.'],
+    [MODE_FAMILIES, 'users', 'Por familias', 'Cada familia tiene 1 o 2 responsables con Gmail, que ven a quién le regala cada integrante. Nadie le regala a alguien de su propia familia.'],
+    [MODE_INDIVIDUAL, 'user', 'Individual', 'Cada participante tiene su propio Gmail y ve solo a quién le regala él. Cualquiera puede regalarle a cualquiera.'],
   ];
   return (
     <fieldset className="mode-chooser" disabled={locked}>
       <legend className="label">Tipo de sorteo</legend>
       <div className="mode-options">
-        {options.map(([value, title, description]) => (
+        {options.map(([value, icon, title, description]) => (
           <label key={value} className={`mode-option ${mode === value ? 'active' : ''}`}>
             <input type="radio" name="mode" value={value} checked={mode === value} onChange={() => onChange(value)} />
             <span>
-              <strong>{title}</strong>
+              <strong>
+                <Icon name={icon} />
+                {title}
+              </strong>
               <span className="small muted">{description}</span>
             </span>
           </label>
@@ -402,12 +410,13 @@ function ParticipantRow({ participant, own, status, invited, onResend, onChange,
         {own ? <span className="badge role">Tú</span> : JOIN_BADGES[status]}
         {status === 'pending' && !own && (
           <button className="link small" onClick={onResend} disabled={invited}>
-            {invited ? 'Reenviada' : '✉️ Reenviar'}
+            {!invited && <Icon name="mail" />}
+            {invited ? 'Reenviada' : 'Reenviar'}
           </button>
         )}
         {!own && (
-          <button className="icon" title="Quitar participante" onClick={onRemove}>
-            ✕
+          <button className="icon" title="Quitar participante" aria-label="Quitar participante" onClick={onRemove}>
+            <Icon name="close" />
           </button>
         )}
       </div>
@@ -416,8 +425,18 @@ function ParticipantRow({ participant, own, status, invited, onResend, onChange,
 }
 
 const JOIN_BADGES = {
-  joined: <span className="badge ok">✔ Ingresó</span>,
-  pending: <span className="badge warn">⏳ Pendiente</span>,
+  joined: (
+    <span className="badge ok">
+      <Icon name="check" />
+      Ingresó
+    </span>
+  ),
+  pending: (
+    <span className="badge warn">
+      <Icon name="clock" />
+      Pendiente
+    </span>
+  ),
   new: <span className="badge">Se invitará al guardar</span>,
 };
 
@@ -439,8 +458,8 @@ function FamilyCard({ family, own, status, invited, onResend, atLimit, onChange,
           onChange={(e) => onChange((f) => ({ ...f, name: e.target.value }))}
         />
         {!own && (
-          <button className="icon" title="Eliminar familia" onClick={onRemove}>
-            🗑
+          <button className="icon" title="Eliminar familia" aria-label="Eliminar familia" onClick={onRemove}>
+            <Icon name="trash" />
           </button>
         )}
       </div>
@@ -448,7 +467,8 @@ function FamilyCard({ family, own, status, invited, onResend, atLimit, onChange,
         {own ? <span className="badge role">Tu familia</span> : JOIN_BADGES[status]}
         {status === 'pending' && !own && (
           <button className="link small" onClick={onResend} disabled={invited}>
-            {invited ? 'Invitación reenviada' : '✉️ Reenviar invitación'}
+            {!invited && <Icon name="mail" />}
+            {invited ? 'Invitación reenviada' : 'Reenviar invitación'}
           </button>
         )}
       </div>
@@ -457,14 +477,15 @@ function FamilyCard({ family, own, status, invited, onResend, atLimit, onChange,
       {family.guardianEmails.map((email, i) => (
         <div className="row member" key={i}>
           <input type="email" value={email} placeholder="correo@gmail.com" onChange={(e) => setGuardian(i, e.target.value)} />
-          <button className="icon" title="Quitar responsable" onClick={() => removeGuardian(i)}>
-            ✕
+          <button className="icon" title="Quitar responsable" aria-label="Quitar responsable" onClick={() => removeGuardian(i)}>
+            <Icon name="close" />
           </button>
         </div>
       ))}
       {family.guardianEmails.length < LIMITS.maxGuardians && (
         <button className="link" onClick={() => onChange((f) => ({ ...f, guardianEmails: [...f.guardianEmails, ''] }))}>
-          ＋ {family.guardianEmails.length ? 'Agregar segundo responsable' : 'Agregar responsable'}
+          <Icon name="plus" />
+          {family.guardianEmails.length ? 'Agregar segundo responsable' : 'Agregar responsable'}
         </button>
       )}
 
@@ -472,13 +493,14 @@ function FamilyCard({ family, own, status, invited, onResend, atLimit, onChange,
       {family.members.map((member) => (
         <div className="row member" key={member.id}>
           <input value={member.name} placeholder="Nombre" maxLength={LIMITS.memberNameMax} onChange={(e) => setMember(member.id, e.target.value)} />
-          <button className="icon" title="Quitar integrante" onClick={() => removeMember(member.id)}>
-            ✕
+          <button className="icon" title="Quitar integrante" aria-label="Quitar integrante" onClick={() => removeMember(member.id)}>
+            <Icon name="close" />
           </button>
         </div>
       ))}
       <button className="link" onClick={addMember} disabled={atLimit}>
-        ＋ Agregar integrante
+        <Icon name="plus" />
+        Agregar integrante
       </button>
     </div>
   );

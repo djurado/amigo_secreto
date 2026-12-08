@@ -18,6 +18,8 @@
     "test:all": "npm test && npm run test:integration"
   },
   "dependencies": {
+    "@fontsource/josefin-sans": "^5.3.1",
+    "@fontsource/nunito-sans": "^5.3.1",
     "firebase": "^13.4.0",
     "firebase-admin": "^13.10.0",
     "nodemailer": "^10.6.4",

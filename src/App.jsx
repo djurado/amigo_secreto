@@ -2,6 +2,7 @@ import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { useEffect, useState } from 'react';
 import { route, useHash } from './router.js';
 import { isGmail } from '../shared/validation.js';
+import { Logo, WinterScene } from './components/Art.jsx';
 import { auth, usingEmulators } from './firebase.js';
 import EventEditor from './pages/EventEditor.jsx';
 import FamilyView from './pages/FamilyView.jsx';
@@ -36,7 +37,8 @@ export default function App() {
     <>
       <header className="topbar">
         <a className="brand" href="#/">
-          🎁 Amigo Secreto
+          <Logo />
+          Amigo Secreto
         </a>
         <span className="user">
           {user.photoURL && <img src={user.photoURL} alt="" referrerPolicy="no-referrer" />}
@@ -47,6 +49,7 @@ export default function App() {
         </span>
       </header>
       {usingEmulators && <div className="dev-banner">Modo desarrollo: emuladores locales de Firebase</div>}
+      {r.page === 'home' && <WinterScene width={1200} className="band" />}
       <main className="container">
         {r.page === 'editor' && <EventEditor key={r.id} eventId={r.id} user={user} />}
         {r.page === 'family' && <FamilyView key={r.id} eventId={r.id} />}

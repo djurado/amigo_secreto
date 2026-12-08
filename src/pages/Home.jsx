@@ -3,6 +3,7 @@ import { LIMITS } from '../../shared/limits.js';
 import { MODE_FAMILIES, MODE_INDIVIDUAL } from '../../shared/modes.js';
 import { api } from '../api.js';
 import { navigate } from '../router.js';
+import { GiftBox, Icon } from '../components/Art.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { formatDate, formatMoney } from '../format.js';
 
@@ -26,7 +27,8 @@ export default function Home({ user }) {
         <h1>Mis sorteos</h1>
         {!creating && (
           <button className="primary" onClick={() => setCreating(true)}>
-            ＋ Nuevo sorteo
+            <Icon name="plus" />
+            Nuevo sorteo
           </button>
         )}
       </div>
@@ -37,7 +39,7 @@ export default function Home({ user }) {
       {!events && !error && <p className="muted">Cargando…</p>}
       {events?.length === 0 && (
         <div className="card empty">
-          <div className="big-emoji">🤫</div>
+          <GiftBox />
           <h2>Todavía no tienes sorteos</h2>
           <p className="muted">
             Crea uno con "Nuevo sorteo", o pídele al organizador que te agregue con este correo:{' '}
@@ -71,6 +73,7 @@ export default function Home({ user }) {
             )}
             {e.familyName && (
               <button className="primary" onClick={() => navigate(`#/sorteo/${e.id}`)}>
+                <Icon name="gift" />
                 {e.mode === MODE_INDIVIDUAL ? 'Ver mi amigo secreto' : 'Ver mi familia'}
               </button>
             )}
@@ -110,14 +113,20 @@ function NewEventForm({ ownEvents, onCancel }) {
           <label className={`mode-option ${!individual ? 'active' : ''}`}>
             <input type="radio" name="new-mode" checked={!individual} onChange={() => setForm((f) => ({ ...f, mode: MODE_FAMILIES }))} />
             <span>
-              <strong>👨‍👩‍👧 Por familias</strong>
+              <strong>
+                <Icon name="users" />
+                Por familias
+              </strong>
               <span className="small muted">Los padres ven a quién le regala cada integrante. Nadie le regala a su propia familia.</span>
             </span>
           </label>
           <label className={`mode-option ${individual ? 'active' : ''}`}>
             <input type="radio" name="new-mode" checked={individual} onChange={() => setForm((f) => ({ ...f, mode: MODE_INDIVIDUAL }))} />
             <span>
-              <strong>🙋 Individual</strong>
+              <strong>
+                <Icon name="user" />
+                Individual
+              </strong>
               <span className="small muted">Cada participante entra con su propio Gmail y ve solo a quién le regala.</span>
             </span>
           </label>
